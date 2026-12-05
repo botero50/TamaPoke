@@ -54,8 +54,9 @@ def partitions(path):
     return out
 
 
-def main():
-    manifest_path = os.path.join(WEB, "manifest.json")
+def main(manifest_name="manifest.json"):
+    print("=== %s ===" % manifest_name)
+    manifest_path = os.path.join(WEB, manifest_name)
     manifest = json.load(open(manifest_path))
 
     parts = []
@@ -145,4 +146,6 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # every board the installer offers is held to the same rules
+    names = ["manifest.json"] + (["manifest-206.json"] if os.path.exists(os.path.join(WEB, "manifest-206.json")) else [])
+    sys.exit(1 if any(main(n) for n in names) else 0)

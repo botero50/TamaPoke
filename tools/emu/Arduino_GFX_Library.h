@@ -1,6 +1,7 @@
 // Desktop stand-in for Arduino_GFX. Renders into the same RGB565 framebuffer
 // the real Arduino_Canvas uses; flush() just marks the frame ready for SDL.
 #pragma once
+#include <cstring>
 #include "Arduino.h"
 #include <vector>
 #include <algorithm>
@@ -29,6 +30,16 @@ public:
 class Arduino_Canvas {
 public:
   int16_t _w, _h;
+  // Watch layout: like the firmware, the frame buffer has a hidden band of rows above and below the
+  // design area, drawn only between bandBegin() and bandEnd() (see TpCanvas in TamaPoke.ino).
+#ifdef TP_LAYOUT_206
+  static const int BAND = 18;
+#else
+  static const int BAND = 0;
+#endif
+  int16_t _hd = 0;           // design height
+  int org = BAND;            // buffer row of canvas row 0
+  bool bandOn = false;
   Arduino_CO5300 *_panel;
   std::vector<uint16_t> fb;
   int16_t cx = 0, cy = 0;
@@ -38,20 +49,45 @@ public:
   CjkState cjk;
 
   Arduino_Canvas(int16_t w, int16_t h, Arduino_CO5300 *p)
-      : _w(w), _h(h), _panel(p), fb(w * h, 0) {}
+      : _w(w), _h(h), _panel(p), fb((size_t)w * (h + 2 * BAND), 0) { _hd = h; }
+  bool topPrep = false, botPrep = false;
+  void shiftView(int dy) {
+    if (!BAND) return;
+    if (frameDone) { topPrep = botPrep = false; frameDone = false; }
+    if (dy < 0) bandPrep(true, false); else if (dy > 0) bandPrep(false, true);
+    org = BAND + dy; _h = _hd + 2 * BAND - org; bandOn = true;
+  }
+  void viewEnd() { if (!BAND || !bandOn) return; bandOn = false; org = BAND; _h = _hd; }
+  bool frameDone = false;   // flush() ran: the next frame starts with unprepared bands
+  void bandPrep(bool top = true, bool bottom = true) {
+    if (!BAND) return;
+    if (top && !topPrep) {
+      for (int y = 0; y < BAND; y++) memcpy(&fb[(size_t)y * _w], &fb[(size_t)BAND * _w], (size_t)_w * 2);
+      topPrep = true;
+    }
+    if (bottom && !botPrep) {
+      for (int y = 0; y < BAND; y++) memcpy(&fb[(size_t)(BAND + _hd + y) * _w], &fb[(size_t)(BAND + _hd - 1) * _w], (size_t)_w * 2);
+      botPrep = true;
+    }
+  }
+  // the glass as the firmware flush builds it: bands repeat the design's edge rows unless drawn
+  const uint16_t *glass() {
+    viewEnd();          // flush() already prepared the bands of this frame
+    return fb.data();
+  }
 
   bool begin(uint32_t = 0) { return true; }
-  void flush() { frameReady = true; }
-  const uint16_t *buffer() const { return fb.data(); }
-  uint16_t *getFramebuffer() { return fb.data(); }   // as on the real Arduino_Canvas
+  void flush() { frameReady = true; if (frameDone) { topPrep = botPrep = false; frameDone = false; } viewEnd(); bandPrep(); frameDone = true; }
+  const uint16_t *buffer() const { return fb.data() + (size_t)BAND * _w; }
+  uint16_t *getFramebuffer() { return fb.data() + (size_t)BAND * _w; }   // as on the real Arduino_Canvas
   void drawPixel(int x, int y, uint16_t c) { px(x, y, c); }
 
   inline void px(int x, int y, uint16_t c) {
     if (x < 0 || y < 0 || x >= _w || y >= _h) return;
-    fb[(size_t)y * _w + x] = c;
+    fb[(size_t)(y + org) * _w + x] = c;
   }
 
-  void fillScreen(uint16_t c) { std::fill(fb.begin(), fb.end(), c); }
+  void fillScreen(uint16_t c) { std::fill(fb.begin() + (size_t)org * _w, fb.begin() + (size_t)(org + _h) * _w, c); }
   void draw16bitRGBBitmap(int x, int y, uint16_t *bmp, int w, int h) {   // the real library has it; the host copies pixel by pixel
     for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) px(x + i, y + j, bmp[j * w + i]);
   }

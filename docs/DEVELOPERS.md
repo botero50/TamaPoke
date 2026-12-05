@@ -150,6 +150,10 @@ runaway-ready state) · `WIPE` (factory reset → new game) · `BEEP` (audio tes
 
 To test fast: lower `PET_TICK_MS`, `MINUTES_PER_LEVEL` and `FAREWELL_AGE_MIN` in `pet.h`.
 
+## Building for the 2.06 watch
+
+Add `--build-property "build.extra_flags=-DTP_BOARD_206"` (and the same for `compiler.cpp.extra_flags` / `compiler.c.extra_flags`) and `FlashSize=32M` to the 1.75 command line; the partition scheme stays `app3M_fat9M_16MB`, so the save sits at the same offsets on both boards. The FT3168 touch chip needs Waveshare's **Arduino_DriveBus** library (from the board's example package, `Arduino_DriveBus_Library.h`); copy it into your Arduino `libraries` folder. The 1.75 build does not use it. Board numbers: `docs/BOARD-2.06.md`. Pins live in `board_206.h`, the 466-to-410 window crop in `window206.h`, the touch wrapper in `touchdrv.h`. For the snap tool, `snapbuild206.sh`-style builds define `TP_LAYOUT_206`.
+
 ## Community forks
 
 - **[TamaPoke — Expanded](https://github.com/ShadowEnemyx/TamaPoke/tree/tamapoke-expanded-update)** by **ShadowEnemy** — a substantial community fork (different author/branch): a full **type-matchup battle system**, all **151 + shinies** with a **Pokédex / collection box** and daily goals, **6 UI languages**, **ES8311 sound**, starter choice and a one-click web installer. Worth a look. 🎮

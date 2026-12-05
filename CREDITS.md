@@ -73,6 +73,7 @@ Huge thanks to that whole community for an enormous amount of work.
 | SensorLib (CST9217 touch, PCF85063 RTC) | [Lewis He / lewisxhe](https://github.com/lewisxhe/SensorLib) |
 | XPowersLib (AXP2101 PMU) | [Lewis He / lewisxhe](https://github.com/lewisxhe/XPowersLib) |
 | Board and pinout | [Waveshare ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.75) |
+| 2.06 watch port (pins, CO5300 offset, FT3168 touch via `Arduino_DriveBus`) | [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-2.06) wiki and example code, used for bring-up |
 | UI font (`uifont.h`, via `tools/gen_font.py`) | [Fredoka](https://fonts.google.com/specimen/Fredoka) and [Nunito](https://fonts.google.com/specimen/Nunito), SIL Open Font License 1.1; the TTFs are in `tools/fonts/` |
 | Standby clock, self-care on USB, light sleep with the sensor FIFO, battery curve and power-off, and the Tournament (rules and numbers adapted from its sport.h) | Ideas and reference from [Mu-Muu/TamaPoke](https://github.com/Mu-Muu/TamaPoke) (MIT, Copyright (c) 2026 Quique Tortosa and the fork's contributors); re-implemented here for this engine, with the MIT notice kept where code is adapted |
 | Mega Evolution (stone, 24 h timer, Tournament bonus) | Idea from Mu-Muu/TamaPoke (MIT); re-implemented here. The Mega sprites (`web/sprites-mega.pak`) are SpriteCollab's, same credit and licence as all our sprites |
