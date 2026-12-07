@@ -60,7 +60,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.14-funpack.76"
+#define FW_VERSION "3.14-funpack.77"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -282,8 +282,32 @@ uint8_t gBright = 7;           // screen brightness 1..10, saved under "bri"
 uint8_t gSaverMode = BSM_AUTO;   // battery saver: auto (saves at 20 % and 10 %), off, always; saved under "bsm"
 uint8_t gPowerLevel = PL_NORMAL;
 static PowerLog gPowerLog;
+// Plugging the USB cable into the watch resets the chip (reset reason "unknown"), which used to wipe the log
+// just when it was about to be read. A copy of the samples lives in RTC memory, which a reset keeps.
+#define POWERLOG_MAGIC 0xB4770004u
+RTC_NOINIT_ATTR static uint32_t gRtcLogMagic;
+RTC_NOINIT_ATTR static uint16_t gRtcLogCount;
+RTC_NOINIT_ATTR static PowerSample gRtcLog[POWERLOG_N];
 uint8_t gScreenOffSaver = 1;   // 1 = with the screen off the chip runs slower and the loop sleeps (steps still count); saved under "sos"
-uint8_t gTapWake = 1;          // 0 = with the screen off, only the PWR button wakes it (saved under "twk")
+#ifdef TP_BOARD_206
+uint8_t gScreenTimeout = 2;    // watch: the screen goes off after 20 s on battery (index into screenTimeoutBaseMs, saved under "sto")
+uint8_t gStandbyClock = 0;     // watch: no standby clock when plugged in (saved under "sbc")
+#else
+uint8_t gScreenTimeout = 0;    // ball: never (as before)
+uint8_t gStandbyClock = 1;
+#endif
+// Power experiments for the watch, switched on at run time with the PWRX command so they can be measured one at
+// a time without re-flashing (not saved: a restart goes back to the default). Bit 0: with the screen off the
+// panel is really switched off (display off + sleep in), not just dimmed to 0. Bit 1: the touch task looks at its
+// line only every 200 ms while the screen is off.
+#define POPT_PANEL_OFF 1
+#define POPT_TOUCH_SLOW 2
+#ifdef TP_BOARD_206
+uint8_t gPowerOpt = POPT_PANEL_OFF | POPT_TOUCH_SLOW;   // watch: both on, measured at about half the screen-off drain
+#else
+uint8_t gPowerOpt = 0;
+#endif
+uint8_t gTapWake = 1;        // 0 = with the screen off, only the PWR button wakes it (saved under "twk")
 uint8_t gTempF = 0;            // 1 = the weather in Fahrenheit, not Celsius (saved under "tmf")
 uint8_t gClock24 = 0;         // 1 = show the time as 13:05, not 1:05 PM (saved under "h24")
 uint8_t settingsPage = 0;
@@ -1033,6 +1057,8 @@ void setup() {
     gTempF = bp.getUChar("tmf", 0) ? 1 : 0;
     gTapWake = bp.getUChar("twk", 1) ? 1 : 0;
     gScreenOffSaver = bp.getUChar("sos", 1) ? 1 : 0;
+    gScreenTimeout = bp.getUChar("sto", gScreenTimeout); if (gScreenTimeout >= STO_COUNT) gScreenTimeout = 0;
+    gStandbyClock = bp.getUChar("sbc", gStandbyClock) ? 1 : 0;
     gSaverMode = bp.getUChar("bsm", BSM_AUTO); if (gSaverMode > BSM_ALWAYS) gSaverMode = BSM_AUTO;
     bp.end();
     if (gBright < 1 || gBright > 10) gBright = 7;
@@ -1058,6 +1084,9 @@ void setup() {
   pet.begin();
   sdBegin();
   if (!saveCut) copiesAtBoot(false);
+#ifdef TP_BOARD_206
+  { char ln[32]; snprintf(ln, sizeof(ln), "BOOT reason=%d", (int)esp_reset_reason()); sdPowerLogLine(ln); }
+#endif
   nvsWarn();
   albumMigrate();          // phase 33: the old photos become BMPs, once
   thumbs.load();
@@ -1233,8 +1262,19 @@ void loop() {
                       pet.ceremony || pet.evolving() || alarmRinging || pet.awaitingStarter() ||
                       pet.isEgg() || pet.hasLearnOffer(),
                       idle };
-    gStandbyOn = standbyDue(sc);
+    gStandbyOn = gStandbyClock && standbyDue(sc);
     pet.setPlugged(selfCareDue(usb, idle));
+
+    // On battery and untouched the screen goes off by itself, like a short PWR press (the steps
+    // keep counting, and the 80 MHz / light sleep saver follows). Games, alarms, music, ceremonies,
+    // Wi-Fi and link games keep it on.
+    const bool busy = gameOpen || alarmRinging || audioMusicNow() != MUS_NONE || pet.ceremony ||
+                      pet.evolving() || wifiBusy() || lan.live() || linkNowUp();
+    const ScreenTimeoutCtx tc = { usb, screenOff, busy, idle, gScreenTimeout, gPowerLevel };
+    if (screenTimeoutDue(tc)) {
+      screenOff = true;
+      pet.setScreenOff(true);
+    }
   }
 
   powerTick(now);
@@ -1405,6 +1445,11 @@ static uint8_t powerState() {
   if (gStandbyOn) return PST_STANDBY;
   return dimStage >= 1 ? PST_DIM : PST_AWAKE;
 }
+static void powerSampleLine(char *b, size_t n, const PowerSample &p) {
+  snprintf(b, n, "PLOG %lu %u %u %u %u %u %u", (unsigned long)p.sec, (unsigned)p.mv, (unsigned)p.pct, (unsigned)p.state,
+           (unsigned)p.aux, (unsigned)p.cpu * 10, (unsigned)p.opt);
+}
+
 void powerTick(uint32_t now) {
   static uint32_t lastCheck = 0, lastLog = 0;
   if (lastCheck && now - lastCheck < 5000) return;
@@ -1413,9 +1458,24 @@ void powerTick(uint32_t now) {
   const bool usb = usbPresent();
   const uint8_t lv = powerLevel(pct, usb, gSaverMode, gPowerLevel);
   if (lv != gPowerLevel) { gPowerLevel = lv; Serial.printf("POWER level=%u pct=%d usb=%d\n", (unsigned)lv, pct, usb); }
+  static bool restored = false;
+  if (!restored) {   // after a reset: take the samples back from RTC memory (oldest first)
+    restored = true;
+    if (gRtcLogMagic == POWERLOG_MAGIC && gRtcLogCount <= POWERLOG_N) {
+      for (uint16_t i = 0; i < gRtcLogCount; i++) gPowerLog.add(gRtcLog[i].sec, gRtcLog[i].mv, gRtcLog[i].pct, gRtcLog[i].state, gRtcLog[i].aux, gRtcLog[i].cpu, gRtcLog[i].opt);
+    } else { gRtcLogMagic = POWERLOG_MAGIC; gRtcLogCount = 0; }
+  }
   if (!usb && pct >= 0 && (!lastLog || now - lastLog >= POWERLOG_EVERY_S * 1000UL)) {
     lastLog = now;
-    gPowerLog.add(now / 1000, (uint16_t)batSmoothMv(), (uint8_t)pct, powerState());
+    gPowerLog.add(now / 1000, (uint16_t)batSmoothMv(), (uint8_t)pct, powerState(), (uint16_t)gSleepWakes, (uint8_t)(getCpuFrequencyMhz() / 10), gPowerOpt);
+    // keep the copy: the newest POWERLOG_N samples, oldest first
+    gRtcLogCount = gPowerLog.count;
+    for (uint16_t i = 0; i < gPowerLog.count; i++) gRtcLog[i] = gPowerLog.at(i);
+#ifdef TP_BOARD_206
+    char ln[64];
+    powerSampleLine(ln, sizeof(ln), gPowerLog.at(gPowerLog.count - 1));
+    sdPowerLogLine(ln);
+#endif
   }
 }
 
@@ -1430,12 +1490,27 @@ void updateBrightness(uint32_t now) {
   // the player's level (1..10) sets the awake brightness; the sleep and idle
   // dim levels below it only ever go DOWN from it, never above
   uint8_t base = (uint8_t)(gBright * 255 / 10);
+#ifdef TP_BOARD_206
+  static bool panelOff = false;
+  static bool brightDirty = false;
+  const bool wantOff = screenOff && (gPowerOpt & POPT_PANEL_OFF);
+  if (wantOff != panelOff) {
+    panelOff = wantOff;
+    if (wantOff) { panel->setBrightness(0); panel->displayOff(); }
+    else { panel->displayOn(); brightDirty = true; }   // the brightness is written again below
+  }
+  gTpTouchWaitMs = (screenOff && (gPowerOpt & POPT_TOUCH_SLOW)) ? 200 : 40;
+#endif
   uint8_t target = pet.sleeping ? 25 : base;
   if (dimStage == 1) target = pet.sleeping ? 10 : (base < 60 ? base : 60);
   else if (dimStage == 2) target = gStandbyOn ? (base < 60 ? base : 60) : 8;   // the clock stays readable
   target = powerBrightCap(gPowerLevel, target);
   if (screenOff) target = 0;
   static uint8_t current = 255;
+#ifdef TP_BOARD_206
+  if (panelOff) return;   // nothing to set while the panel is switched off
+  if (brightDirty) { brightDirty = false; current = (uint8_t)(target + 1); }   // force the write
+#endif
   if (target != current) {
     current = target;
     panel->setBrightness(target);
@@ -1818,6 +1893,33 @@ void handleSerial() {
                   SCREEN_NAME[uiCurrentScreen() % SCR_COUNT],
                   btlPmd[0].loaded ? 1 : 0, btlPmd[1].loaded ? 1 : 0);
     Serial.println("DONE");
+  } else if (line.startsWith("PWRX ")) {
+    // PWRX <mask>: power experiments (1 = panel really off with the screen, 2 = slow touch task while off)
+    gPowerOpt = (uint8_t)(line.substring(5).toInt() & 3);
+    Serial.printf("pwrx=%u\n", (unsigned)gPowerOpt);
+    Serial.println("DONE");
+  } else if (line == "POWERLOG") {
+    // POWERLOG: every sample in the RAM log, oldest first: seconds since boot, millivolts, percent, state
+    // (0 awake, 1 dim, 2 off, 3 standby), for working out the drain of each state by hand.
+    for (uint16_t i = 0; i < gPowerLog.count; i++) {
+      char ln[64];
+      powerSampleLine(ln, sizeof(ln), gPowerLog.at(i));
+      Serial.println(ln);
+    }
+    Serial.println("DONE");
+  } else if (line == "SDLOG" || line == "SDLOG CLEAR") {
+    // the same samples from the card, with a BOOT line for every start (SDLOG CLEAR empties it)
+    if (line == "SDLOG") sdPowerLogDump(); else sdPowerLogClear();
+    Serial.println("DONE");
+  } else if (line.startsWith("SBC ") || line.startsWith("STO ") || line.startsWith("SAVER ")) {
+    // SBC 0|1 standby clock, STO 0..5 screen timeout (never, 10 s, 20 s, 30 s, 1 min, 2 min), SAVER 0..2 (auto, off, always)
+    const long v = line.substring(line.indexOf(' ') + 1).toInt();
+    if (line.startsWith("SBC ")) gStandbyClock = v ? 1 : 0;
+    else if (line.startsWith("STO ")) gScreenTimeout = (uint8_t)(v < 0 || v >= STO_COUNT ? 0 : v);
+    else gSaverMode = (uint8_t)(v < 0 || v > 2 ? 0 : v);
+    saveScreenOffSaver();
+    Serial.printf("sbc=%u sto=%u bsm=%u\n", (unsigned)gStandbyClock, (unsigned)gScreenTimeout, (unsigned)gSaverMode);
+    Serial.println("DONE");
   } else if (line == "POWER") {
     // the power log: per state, the minutes on battery and the percent lost an hour, then the estimate
     static const char *const NM[PST_COUNT] = { "awake", "dim", "off", "standby" };
@@ -1829,6 +1931,8 @@ void handleSerial() {
       Serial.printf("POWER %s min=%lu drop=%lu.%lu%% rate=%lu.%lu%%/h\n", NM[i], (unsigned long)r[i].minutes, (unsigned long)(r[i].dropTenths / 10),
                     (unsigned long)(r[i].dropTenths % 10), (unsigned long)(th / 10), (unsigned long)(th % 10));
     }
+    Serial.printf("POWER settings sbc=%u sto=%u bsm=%u sos=%u tapwake=%u bright=%u pwrx=%u\n", (unsigned)gStandbyClock, (unsigned)gScreenTimeout,
+                  (unsigned)gSaverMode, (unsigned)gScreenOffSaver, (unsigned)gTapWake, (unsigned)gBright, (unsigned)gPowerOpt);
     Serial.printf("POWER hours_left=%d\n", powerHoursLeft(r, batPercent()));
     Serial.println("DONE");
   } else if (line == "STATS") {
@@ -4602,6 +4706,7 @@ static const char *resetReasonName(int r) {
     case ESP_RST_WDT:      return "watchdog";
     case ESP_RST_BROWNOUT: return "BROWNOUT -- the supply sagged";
     case ESP_RST_DEEPSLEEP: return "deep sleep";
+    case 11:               return "USB (cable plugged in)";
     default: return "unknown";
   }
 }
@@ -5766,6 +5871,8 @@ void saveScreenOffSaver() {
   bp.begin("tamapoke", false);
   bp.putUChar("sos", gScreenOffSaver);
   bp.putUChar("bsm", gSaverMode);
+  bp.putUChar("sto", gScreenTimeout);
+  bp.putUChar("sbc", gStandbyClock);
   bp.end();
 }
 
@@ -13945,43 +14052,62 @@ static const char *carePaceName() {
 
 static const char *saverModeName() { return T(gSaverMode == BSM_OFF ? S_OFF_LBL : gSaverMode == BSM_ALWAYS ? S_BS_ALWAYS : S_BS_AUTO); }
 
+// Five rows on the Care page: they are tighter than the Parent page's so the battery lines still fit.
+#define CARE_ROWS 5
+#define CARE_ROW_H 38
+#define CARE_ROW_Y(i) (112 + (i) * 42)
+
+static const char *screenTimeoutName(char *buf, size_t n) {
+  const uint32_t ms = screenTimeoutBaseMs(gScreenTimeout);
+  if (!ms) return T(S_NEVER);
+  if (ms >= 60000UL) snprintf(buf, n, "%u min", (unsigned)(ms / 60000UL));
+  else snprintf(buf, n, "%u s", (unsigned)(ms / 1000UL));
+  return buf;
+}
+
 void renderCarePage() {
   settingsTitle(T(S_CARE_TITLE));
-  for (int i = 0; i < 3; i++) {
-    int y = PAR_ROW_Y(i);
-    gfx->fillRoundRect(PAR_ROW_X, y, PAR_ROW_W, PAR_ROW_H, 14, UI_WHITE);
-    gfx->drawRoundRect(PAR_ROW_X, y, PAR_ROW_W, PAR_ROW_H, 14, UI_INK);
-    if (i == 2) {
-      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, y + 22, T(S_BSAVER), UI_INK, 0, 205);
-      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, y + 38, saverModeName(), gSaverMode == BSM_OFF ? UI_TRACK_TEXT : UI_BAR_OK, 2);
-      continue;
-    }
+  for (int i = 0; i < CARE_ROWS; i++) {
+    int y = CARE_ROW_Y(i);
+    gfx->fillRoundRect(PAR_ROW_X, y, PAR_ROW_W, CARE_ROW_H, 14, UI_WHITE);
+    gfx->drawRoundRect(PAR_ROW_X, y, PAR_ROW_W, CARE_ROW_H, 14, UI_INK);
+    const int ly = y + 26, vy = y + 28;
     if (i == 0) {
-      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, y + 22, T(S_CARE_PACE), UI_INK, 0, 150);
-      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, y + 38, carePaceName(), pet.carePace ? UI_BAR_OK : UI_TRACK_TEXT, 2);
+      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, ly, T(S_CARE_PACE), UI_INK, 0, 160);
+      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, vy, carePaceName(), pet.carePace ? UI_BAR_OK : UI_TRACK_TEXT, 2);
+    } else if (i == 1) {
+      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, ly, T(S_SAVER), UI_INK, 0, 160);
+      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, vy, T(gScreenOffSaver ? S_SND_ON : S_SND_OFF), gScreenOffSaver ? UI_BAR_OK : UI_TRACK_TEXT, 2);
+    } else if (i == 2) {
+      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, ly, T(S_BSAVER), UI_INK, 0, 160);
+      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, vy, saverModeName(), gSaverMode == BSM_OFF ? UI_TRACK_TEXT : UI_BAR_OK, 2);
+    } else if (i == 3) {
+      char tb[16];
+      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, ly, T(S_SCR_TIMEOUT), UI_INK, 0, 160);
+      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, vy, screenTimeoutName(tb, sizeof(tb)), gScreenTimeout ? UI_BAR_OK : UI_TRACK_TEXT, 2);
     } else {
-      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, y + 22, T(S_SAVER), UI_INK, 0, 205);
-      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, y + 38, T(gScreenOffSaver ? S_SND_ON : S_SND_OFF), gScreenOffSaver ? UI_BAR_OK : UI_TRACK_TEXT, 2);
+      uiTextFit(UIF_SMALL, PAR_ROW_X + 16, ly, T(S_STBY_CLOCK), UI_INK, 0, 160);
+      uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, vy, T(gStandbyClock ? S_SND_ON : S_SND_OFF), gStandbyClock ? UI_BAR_OK : UI_TRACK_TEXT, 2);
     }
   }
   {                                                  // the battery: charge, voltage and the saver level
     int pc = batPercent(), mv = batSmoothMv();
-    char b[48];
+    char b[64];
     const char *lvn = T(gPowerLevel == PL_CRITICAL ? S_PL_CRIT : gPowerLevel == PL_LOW ? S_PL_LOW : S_PL_NORMAL);
     if (mv > 0) snprintf(b, sizeof(b), T(S_BS_INFO_FMT), pc < 0 ? 0 : pc, mv / 1000, (mv % 1000) / 10, lvn);
     else snprintf(b, sizeof(b), "%d%%  %s", pc < 0 ? 0 : pc, lvn);      // no voltage reading while charging
-    uiTextFit(UIF_SMALL, CX, PAR_ROW_Y(3) + 20, b, gPowerLevel == PL_NORMAL ? UI_INK : UI_BAR_WARN, 1, 300);
     PowerRate r[PST_COUNT]; powerRates(gPowerLog, r);
     int h = usbPresent() ? -1 : powerHoursLeft(r, pc);
-    if (h >= 0) { snprintf(b, sizeof(b), "~%dh", h); uiText(UIF_SMALL, CX, PAR_ROW_Y(3) + 46, b, UI_TRACK_TEXT, 1); }
+    if (h >= 0) { size_t n = strlen(b); snprintf(b + n, sizeof(b) - n, "  ~%dh", h); }
+    uiTextFit(UIF_SMALL, CX, 98, b, gPowerLevel == PL_NORMAL ? UI_INK : UI_BAR_WARN, 1, 280);
   }
 }
 
 void carePageTap(int16_t x, int16_t y) {
   if (x < PAR_ROW_X || x > PAR_ROW_X + PAR_ROW_W) return;
-  for (int i = 0; i < 3; i++) {
-    int ry = PAR_ROW_Y(i);
-    if (y < ry || y > ry + PAR_ROW_H) continue;
+  for (int i = 0; i < CARE_ROWS; i++) {
+    int ry = CARE_ROW_Y(i);
+    if (y < ry || y > ry + CARE_ROW_H) continue;
     sfxPlay(SFX_TAP);
     if (i == 2) {
       gSaverMode = (uint8_t)((gSaverMode + 1) % 3);
@@ -13990,6 +14116,12 @@ void carePageTap(int16_t x, int16_t y) {
     } else if (i == 0) {
       pet.carePace = (uint8_t)((pet.carePace + 1) % 3);
       pet.saveParentLimits();
+    } else if (i == 3) {
+      gScreenTimeout = (uint8_t)((gScreenTimeout + 1) % STO_COUNT);
+      saveScreenOffSaver();
+    } else if (i == 4) {
+      gStandbyClock = gStandbyClock ? 0 : 1;
+      saveScreenOffSaver();
     } else {
       gScreenOffSaver = gScreenOffSaver ? 0 : 1;
       saveScreenOffSaver();

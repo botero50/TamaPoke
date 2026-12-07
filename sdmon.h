@@ -134,6 +134,10 @@ bool sdSerialCommand(const String &line);  // PUT/LS over USB; true if it handle
 bool sdCopyWrite(uint8_t slot, const uint8_t *data, size_t n);
 size_t sdCopyRead(uint8_t slot, uint8_t *out, size_t cap);   // 0 if absent or too big
 void sdCopyClear();
+// The battery log on the card (/save/power.txt): it outlives a power-off, which the RTC copy does not.
+void sdPowerLogLine(const char *line);   // appends one line; starts over past 64 KB
+void sdPowerLogDump();                   // prints the file to Serial
+void sdPowerLogClear();
 // How full the save area is, in NVS entries. False if it cannot say.
 bool nvsUsage(uint16_t *used, uint16_t *total);
 extern bool sdReady;

@@ -811,17 +811,55 @@ static void carePaceTests() {
   clockOpen = true; settingsPage = 6;                // SET_CARE
   pumpMs(150);
   uint8_t seen[4]; seen[0] = pet.carePace;
-  for (int i = 1; i < 4; i++) { clockTap(233, 156); seen[i] = pet.carePace; }
+  for (int i = 1; i < 4; i++) { clockTap(233, 131); seen[i] = pet.carePace; }
   ck(seen[1] == 1 && seen[2] == 2 && seen[3] == 0, "the Care page row cycles Normal, Relaxed, Slow and back");
   { Preferences pr; pr.begin("tamapoke", true); ck(pr.getUChar("cpc", 9) == 0, "and the pace is saved under cpc"); pr.end(); }
   extern uint8_t gScreenOffSaver;
   gScreenOffSaver = 1;
-  clockTap(233, 216);
+  clockTap(233, 173);
   ck(gScreenOffSaver == 0, "the screen-off saver row switches it off");
   { Preferences pr; pr.begin("tamapoke", true); ck(pr.getUChar("sos", 9) == 0, "and it is saved under sos"); pr.end(); }
-  clockTap(233, 216);
+  clockTap(233, 173);
   ck(gScreenOffSaver == 1, "and on again");
+
+  // the screen timeout row and the standby clock row
+  extern uint8_t gScreenTimeout, gStandbyClock;
+  gScreenTimeout = 0;
+  clockTap(233, 257);
+  ck(gScreenTimeout == 1, "the screen timeout row steps from Never to 10 s");
+  for (int i = 0; i < 6; i++) clockTap(233, 257);
+  ck(gScreenTimeout == 1, "and cycles through six settings back to 10 s");
+  { Preferences pr; pr.begin("tamapoke", true); ck(pr.getUChar("sto", 9) == 1, "saved under sto"); pr.end(); }
+  gStandbyClock = 1;
+  clockTap(233, 299);
+  ck(gStandbyClock == 0, "the standby clock row switches it off");
+  { Preferences pr; pr.begin("tamapoke", true); ck(pr.getUChar("sbc", 9) == 0, "saved under sbc"); pr.end(); }
+  clockTap(233, 299);
+  ck(gStandbyClock == 1, "and on again");
+  gScreenTimeout = 0;
   clockOpen = false;
+
+  // the screen timeout on the real loop: battery only, a touch wakes it, a game or USB keeps it on
+  {
+    extern bool g_emuUsb, gameOpen, menuOpen;
+    readyPet(); screenOff = false; menuOpen = false; gameOpen = false; g_emuUsb = false;
+    gScreenTimeout = 2;                                 // 20 s
+    lastInteract = millis() - 19000; pumpMs(150);
+    ck(!screenOff, "19 s untouched: still on");
+    lastInteract = millis() - 21000; pumpMs(150);
+    ck(screenOff, "20 s untouched on battery: the screen goes off by itself");
+    click(233, 330); pumpMs(150);
+    ck(!screenOff, "a touch wakes it");
+    g_emuUsb = true; lastInteract = millis() - 60000; pumpMs(150);
+    ck(!screenOff, "plugged in: it stays on");
+    g_emuUsb = false; gScreenTimeout = 0; lastInteract = millis() - 600000; pumpMs(150);
+    ck(!screenOff, "setting Never: it stays on");
+    gScreenTimeout = 2; gStandbyClock = 0; g_emuUsb = true; lastInteract = millis() - STANDBY_IDLE_MS - 500; pumpMs(150);
+    ck(!gStandbyOn, "standby clock switched off: no clock when plugged in");
+    gStandbyClock = 1; pumpMs(150);
+    ck(gStandbyOn, "and on: the clock shows");
+    g_emuUsb = false; gScreenTimeout = 0; screenOff = false; lastInteract = millis(); pumpMs(120);
+  }
 
   // the saver: slower chip only with the screen off and the switch on
   screenOff = false; pumpMs(150);

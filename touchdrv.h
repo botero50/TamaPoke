@@ -48,6 +48,9 @@ inline void IRAM_ATTR tpTouchNotifyIsr() {
   if (woken) portYIELD_FROM_ISR();
 }
 extern volatile bool gTouchIrq;
+// how long the touch task waits for the INT notification before looking at the line anyway (ms); the sketch
+// lengthens it while the screen is off
+inline volatile uint16_t gTpTouchWaitMs = 40;
 
 // The game loop can be busy for 50 ms or more, and a quick tap is over sooner: reading the chip
 // from the loop only saw long presses. A small task now reads the chip the moment INT fires, every
@@ -84,7 +87,7 @@ private:
   static void task(void *arg) {
     TpTouch *t = (TpTouch *)arg;
     for (;;) {
-      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(40));   // a 40 ms check also catches a line that was already low
+      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(gTpTouchWaitMs));   // a 40 ms check also catches a line that was already low
       if (digitalRead(TP_INT) != LOW && !gTouchIrq && !t->live) continue;
       uint8_t quiet = 0;
       while (quiet < 6) {                            // keep reading until the finger has been gone for ~24 ms

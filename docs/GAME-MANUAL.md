@@ -310,6 +310,17 @@ flicker. Under the rows the page shows the charge, the voltage, the level, and, 
 the hours left from what the ball measured. Over USB the `POWER` command prints the minutes and the percent an hour lost
 per state (awake, dim, screen off, standby clock) from a log kept in RAM (a sample every two minutes while on battery).
 
+### Screen timeout, standby clock and watch battery (v1.58)
+The Care page has two more rows. **Screen timeout**: on battery and untouched, the screen turns off by itself after **10 s,
+20 s, 30 s, 1 min or 2 min**, or **Never**. The watch starts at 20 s, the ball at Never. A button press that wakes the screen
+by accident is covered too: it goes dark again after the same time. It stays on while plugged in and during games, music,
+alarms, ceremonies, Wi-Fi sync and link play. In the battery saver levels a long timeout is shortened (15 s at 20 %, 10 s at
+10 %). **Standby clock**: switches the plugged-in clock on or off; it starts **off on the watch** and on on the ball.
+
+On the watch, with the screen off the panel is now switched off completely and the touch line is checked less often. In
+short runs on one watch with its 400 mAh battery, the drain with the screen off fell from about 12 % to about 6 % an hour.
+The watch also writes its battery samples to the SD card (`/save/power.txt`, at most 64 KB; `SDLOG` over USB prints it).
+
 ### Swap your companion with a party member (v1.48)
 Open the team, tap a member, and the left button reads **SWAP** (tap it twice to confirm; with an egg waiting it is
 **BRING BACK** as before). Your companion goes into that member's slot and the member comes out as your companion, **no egg

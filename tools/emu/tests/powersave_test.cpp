@@ -32,6 +32,23 @@ int main() {
   ck(powerCpuMhz(PL_NORMAL, 2) == 240 && powerCpuMhz(PL_LOW, 0) == 240 && powerCpuMhz(PL_LOW, 1) == 160, "slower chip only while dimmed in a saver level");
   ck(powerLoopDelayMs(PL_LOW, 0) == 1 && powerLoopDelayMs(PL_CRITICAL, 2) > 1, "the loop rests longer only while dimmed in a saver level");
 
+  // the screen timeout rule
+  ck(screenTimeoutBaseMs(0) == 0 && screenTimeoutBaseMs(1) == 10000 && screenTimeoutBaseMs(2) == 20000 && screenTimeoutBaseMs(3) == 30000 &&
+     screenTimeoutBaseMs(4) == 60000 && screenTimeoutBaseMs(5) == 120000 && screenTimeoutBaseMs(9) == 0, "timeout settings: never, 10 s, 20 s, 30 s, 1 min, 2 min");
+  ck(screenTimeoutMs(5, PL_NORMAL) == 120000 && screenTimeoutMs(5, PL_LOW) == 15000 && screenTimeoutMs(5, PL_CRITICAL) == 10000, "the saver levels shorten a long timeout");
+  ck(screenTimeoutMs(1, PL_CRITICAL) == 10000 && screenTimeoutMs(1, PL_LOW) == 10000, "and never lengthen a short one");
+  ck(screenTimeoutMs(0, PL_CRITICAL) == 0, "Never stays never");
+  {
+    ScreenTimeoutCtx c = { false, false, false, 20000, 2, PL_NORMAL };
+    ck(screenTimeoutDue(c), "battery, untouched 20 s on the 20 s setting: off");
+    c.idleMs = 19999; ck(!screenTimeoutDue(c), "not a millisecond sooner");
+    c.idleMs = 20000; c.usb = true; ck(!screenTimeoutDue(c), "never while plugged in");
+    c.usb = false; c.screenOff = true; ck(!screenTimeoutDue(c), "already off: nothing to do");
+    c.screenOff = false; c.busy = true; ck(!screenTimeoutDue(c), "not during a game, alarm, music, ceremony or Wi-Fi");
+    c.busy = false; c.setting = 0; c.idleMs = 99999999; ck(!screenTimeoutDue(c), "Never means never");
+    c.setting = 2; c.level = PL_LOW; c.idleMs = 15000; ck(screenTimeoutDue(c), "in the Saving level 15 s is enough");
+  }
+
   // the log
   static PowerLog lg;
   uint32_t t = 0; int pct = 90;

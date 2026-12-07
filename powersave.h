@@ -49,17 +49,47 @@ static inline bool powerFxAllowed(uint8_t lvl) { return lvl == PL_NORMAL; }
 static inline uint8_t powerCpuMhz(uint8_t lvl, uint8_t dimStage) { return (lvl != PL_NORMAL && dimStage >= 1) ? 160 : 240; }
 static inline uint8_t powerLoopDelayMs(uint8_t lvl, uint8_t dimStage) { return (lvl != PL_NORMAL && dimStage >= 1) ? 12 : 1; }
 
+// ---- screen timeout: on battery and untouched, the screen goes off by itself (like a short PWR press).
+// The setting is an index: 0 never, 1 = 10 s, 2 = 20 s, 3 = 30 s, 4 = 1 min, 5 = 2 min. The watch defaults to 2.
+#define STO_COUNT 6
+static inline uint32_t screenTimeoutBaseMs(uint8_t setting) {
+  static const uint32_t ms[STO_COUNT] = { 0, 10000UL, 20000UL, 30000UL, 60000UL, 120000UL };
+  return setting < STO_COUNT ? ms[setting] : 0;
+}
+// 0 = never; the saver levels shorten a timeout that is set, they never invent one
+static inline uint32_t screenTimeoutMs(uint8_t setting, uint8_t lvl) {
+  uint32_t b = screenTimeoutBaseMs(setting);
+  if (!b) return 0;
+  const uint32_t cap = lvl == PL_CRITICAL ? 10000UL : lvl == PL_LOW ? 15000UL : b;
+  return b < cap ? b : cap;
+}
+struct ScreenTimeoutCtx {
+  bool usb;          // charging or on USB: the screen stays as it is
+  bool screenOff;    // already off
+  bool busy;         // a game, alarm, music, ceremony, Wi-Fi sync or link game needs the screen
+  uint32_t idleMs;   // time since the last touch
+  uint8_t setting;
+  uint8_t level;     // PL_*
+};
+static inline bool screenTimeoutDue(const ScreenTimeoutCtx &c) {
+  if (c.usb || c.screenOff || c.busy) return false;
+  const uint32_t t = screenTimeoutMs(c.setting, c.level);
+  return t != 0 && c.idleMs >= t;
+}
+
 // ---- the power log: one sample every POWERLOG_EVERY_S while discharging, kept in RAM
 #define POWERLOG_N 360
 #define POWERLOG_EVERY_S 120
 enum : uint8_t { PST_AWAKE = 0, PST_DIM, PST_OFF, PST_STANDBY, PST_COUNT };
-struct PowerSample { uint32_t sec; uint16_t mv; uint8_t pct; uint8_t state; };
+// aux = light-sleep wake-ups since boot (low 16 bits), cpu = chip speed in tens of MHz, opt = the PWRX experiment
+// switches: they say what the chip was doing, not only how fast the charge fell
+struct PowerSample { uint32_t sec; uint16_t mv; uint8_t pct; uint8_t state; uint16_t aux; uint8_t cpu; uint8_t opt; };
 
 struct PowerLog {
   PowerSample s[POWERLOG_N];
   uint16_t head = 0, count = 0;
-  void add(uint32_t sec, uint16_t mv, uint8_t pct, uint8_t state) {
-    s[head] = { sec, mv, pct, state };
+  void add(uint32_t sec, uint16_t mv, uint8_t pct, uint8_t state, uint16_t aux = 0, uint8_t cpu = 0, uint8_t opt = 0) {
+    s[head] = { sec, mv, pct, state, aux, cpu, opt };
     head = (uint16_t)((head + 1) % POWERLOG_N);
     if (count < POWERLOG_N) count++;
   }
