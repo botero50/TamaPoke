@@ -60,7 +60,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.14-funpack.78"
+#define FW_VERSION "3.14-funpack.79"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -282,12 +282,6 @@ uint8_t gBright = 7;           // screen brightness 1..10, saved under "bri"
 uint8_t gSaverMode = BSM_AUTO;   // battery saver: auto (saves at 20 % and 10 %), off, always; saved under "bsm"
 uint8_t gPowerLevel = PL_NORMAL;
 static PowerLog gPowerLog;
-// Plugging the USB cable into the watch resets the chip (reset reason "unknown"), which used to wipe the log
-// just when it was about to be read. A copy of the samples lives in RTC memory, which a reset keeps.
-#define POWERLOG_MAGIC 0xB4770004u
-RTC_NOINIT_ATTR static uint32_t gRtcLogMagic;
-RTC_NOINIT_ATTR static uint16_t gRtcLogCount;
-RTC_NOINIT_ATTR static PowerSample gRtcLog[POWERLOG_N];
 uint8_t gScreenOffSaver = 1;   // 1 = with the screen off the chip runs slower and the loop sleeps (steps still count); saved under "sos"
 #ifdef TP_BOARD_206
 uint8_t gScreenTimeout = 2;    // watch: the screen goes off after 20 s on battery (index into screenTimeoutBaseMs, saved under "sto")
@@ -295,17 +289,6 @@ uint8_t gStandbyClock = 1;     // watch: standby clock when plugged in, never on
 #else
 uint8_t gScreenTimeout = 0;    // ball: never (as before)
 uint8_t gStandbyClock = 1;
-#endif
-// Power experiments for the watch, switched on at run time with the PWRX command so they can be measured one at
-// a time without re-flashing (not saved: a restart goes back to the default). Bit 0: with the screen off the
-// panel is really switched off (display off + sleep in), not just dimmed to 0. Bit 1: the touch task looks at its
-// line only every 200 ms while the screen is off.
-#define POPT_PANEL_OFF 1
-#define POPT_TOUCH_SLOW 2
-#ifdef TP_BOARD_206
-uint8_t gPowerOpt = POPT_PANEL_OFF | POPT_TOUCH_SLOW;   // watch: both on, measured at about half the screen-off drain
-#else
-uint8_t gPowerOpt = 0;
 #endif
 uint8_t gTapWake = 1;        // 0 = with the screen off, only the PWR button wakes it (saved under "twk")
 uint8_t gTempF = 0;            // 1 = the weather in Fahrenheit, not Celsius (saved under "tmf")
@@ -1084,9 +1067,6 @@ void setup() {
   pet.begin();
   sdBegin();
   if (!saveCut) copiesAtBoot(false);
-#ifdef TP_BOARD_206
-  { char ln[32]; snprintf(ln, sizeof(ln), "BOOT reason=%d", (int)esp_reset_reason()); sdPowerLogLine(ln); }
-#endif
   nvsWarn();
   albumMigrate();          // phase 33: the old photos become BMPs, once
   thumbs.load();
@@ -1445,11 +1425,6 @@ static uint8_t powerState() {
   if (gStandbyOn) return PST_STANDBY;
   return dimStage >= 1 ? PST_DIM : PST_AWAKE;
 }
-static void powerSampleLine(char *b, size_t n, const PowerSample &p) {
-  snprintf(b, n, "PLOG %lu %u %u %u %u %u %u", (unsigned long)p.sec, (unsigned)p.mv, (unsigned)p.pct, (unsigned)p.state,
-           (unsigned)p.aux, (unsigned)p.cpu * 10, (unsigned)p.opt);
-}
-
 void powerTick(uint32_t now) {
   static uint32_t lastCheck = 0, lastLog = 0;
   if (lastCheck && now - lastCheck < 5000) return;
@@ -1458,24 +1433,9 @@ void powerTick(uint32_t now) {
   const bool usb = usbPresent();
   const uint8_t lv = powerLevel(pct, usb, gSaverMode, gPowerLevel);
   if (lv != gPowerLevel) { gPowerLevel = lv; Serial.printf("POWER level=%u pct=%d usb=%d\n", (unsigned)lv, pct, usb); }
-  static bool restored = false;
-  if (!restored) {   // after a reset: take the samples back from RTC memory (oldest first)
-    restored = true;
-    if (gRtcLogMagic == POWERLOG_MAGIC && gRtcLogCount <= POWERLOG_N) {
-      for (uint16_t i = 0; i < gRtcLogCount; i++) gPowerLog.add(gRtcLog[i].sec, gRtcLog[i].mv, gRtcLog[i].pct, gRtcLog[i].state, gRtcLog[i].aux, gRtcLog[i].cpu, gRtcLog[i].opt);
-    } else { gRtcLogMagic = POWERLOG_MAGIC; gRtcLogCount = 0; }
-  }
   if (!usb && pct >= 0 && (!lastLog || now - lastLog >= POWERLOG_EVERY_S * 1000UL)) {
     lastLog = now;
-    gPowerLog.add(now / 1000, (uint16_t)batSmoothMv(), (uint8_t)pct, powerState(), (uint16_t)gSleepWakes, (uint8_t)(getCpuFrequencyMhz() / 10), gPowerOpt);
-    // keep the copy: the newest POWERLOG_N samples, oldest first
-    gRtcLogCount = gPowerLog.count;
-    for (uint16_t i = 0; i < gPowerLog.count; i++) gRtcLog[i] = gPowerLog.at(i);
-#ifdef TP_BOARD_206
-    char ln[64];
-    powerSampleLine(ln, sizeof(ln), gPowerLog.at(gPowerLog.count - 1));
-    sdPowerLogLine(ln);
-#endif
+    gPowerLog.add(now / 1000, (uint16_t)batSmoothMv(), (uint8_t)pct, powerState());
   }
 }
 
@@ -1491,15 +1451,16 @@ void updateBrightness(uint32_t now) {
   // dim levels below it only ever go DOWN from it, never above
   uint8_t base = (uint8_t)(gBright * 255 / 10);
 #ifdef TP_BOARD_206
+  // With the screen off the panel is really switched off (not just dimmed to 0) and the touch task looks at
+  // its line less often: together they roughly halve the watch's drain with the screen off.
   static bool panelOff = false;
   static bool brightDirty = false;
-  const bool wantOff = screenOff && (gPowerOpt & POPT_PANEL_OFF);
-  if (wantOff != panelOff) {
-    panelOff = wantOff;
-    if (wantOff) { panel->setBrightness(0); panel->displayOff(); }
+  if (screenOff != panelOff) {
+    panelOff = screenOff;
+    if (panelOff) { panel->setBrightness(0); panel->displayOff(); }
     else { panel->displayOn(); brightDirty = true; }   // the brightness is written again below
   }
-  gTpTouchWaitMs = (screenOff && (gPowerOpt & POPT_TOUCH_SLOW)) ? 200 : 40;
+  gTpTouchWaitMs = screenOff ? 200 : 40;
 #endif
   uint8_t target = pet.sleeping ? 25 : base;
   if (dimStage == 1) target = pet.sleeping ? 10 : (base < 60 ? base : 60);
@@ -1893,33 +1854,6 @@ void handleSerial() {
                   SCREEN_NAME[uiCurrentScreen() % SCR_COUNT],
                   btlPmd[0].loaded ? 1 : 0, btlPmd[1].loaded ? 1 : 0);
     Serial.println("DONE");
-  } else if (line.startsWith("PWRX ")) {
-    // PWRX <mask>: power experiments (1 = panel really off with the screen, 2 = slow touch task while off)
-    gPowerOpt = (uint8_t)(line.substring(5).toInt() & 3);
-    Serial.printf("pwrx=%u\n", (unsigned)gPowerOpt);
-    Serial.println("DONE");
-  } else if (line == "POWERLOG") {
-    // POWERLOG: every sample in the RAM log, oldest first: seconds since boot, millivolts, percent, state
-    // (0 awake, 1 dim, 2 off, 3 standby), for working out the drain of each state by hand.
-    for (uint16_t i = 0; i < gPowerLog.count; i++) {
-      char ln[64];
-      powerSampleLine(ln, sizeof(ln), gPowerLog.at(i));
-      Serial.println(ln);
-    }
-    Serial.println("DONE");
-  } else if (line == "SDLOG" || line == "SDLOG CLEAR") {
-    // the same samples from the card, with a BOOT line for every start (SDLOG CLEAR empties it)
-    if (line == "SDLOG") sdPowerLogDump(); else sdPowerLogClear();
-    Serial.println("DONE");
-  } else if (line.startsWith("SBC ") || line.startsWith("STO ") || line.startsWith("SAVER ")) {
-    // SBC 0|1 standby clock, STO 0..5 screen timeout (never, 10 s, 20 s, 30 s, 1 min, 2 min), SAVER 0..2 (auto, off, always)
-    const long v = line.substring(line.indexOf(' ') + 1).toInt();
-    if (line.startsWith("SBC ")) gStandbyClock = v ? 1 : 0;
-    else if (line.startsWith("STO ")) gScreenTimeout = (uint8_t)(v < 0 || v >= STO_COUNT ? 0 : v);
-    else gSaverMode = (uint8_t)(v < 0 || v > 2 ? 0 : v);
-    saveScreenOffSaver();
-    Serial.printf("sbc=%u sto=%u bsm=%u\n", (unsigned)gStandbyClock, (unsigned)gScreenTimeout, (unsigned)gSaverMode);
-    Serial.println("DONE");
   } else if (line == "POWER") {
     // the power log: per state, the minutes on battery and the percent lost an hour, then the estimate
     static const char *const NM[PST_COUNT] = { "awake", "dim", "off", "standby" };
@@ -1931,8 +1865,6 @@ void handleSerial() {
       Serial.printf("POWER %s min=%lu drop=%lu.%lu%% rate=%lu.%lu%%/h\n", NM[i], (unsigned long)r[i].minutes, (unsigned long)(r[i].dropTenths / 10),
                     (unsigned long)(r[i].dropTenths % 10), (unsigned long)(th / 10), (unsigned long)(th % 10));
     }
-    Serial.printf("POWER settings sbc=%u sto=%u bsm=%u sos=%u tapwake=%u bright=%u pwrx=%u\n", (unsigned)gStandbyClock, (unsigned)gScreenTimeout,
-                  (unsigned)gSaverMode, (unsigned)gScreenOffSaver, (unsigned)gTapWake, (unsigned)gBright, (unsigned)gPowerOpt);
     Serial.printf("POWER hours_left=%d\n", powerHoursLeft(r, batPercent()));
     Serial.println("DONE");
   } else if (line == "STATS") {

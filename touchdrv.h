@@ -87,7 +87,7 @@ private:
   static void task(void *arg) {
     TpTouch *t = (TpTouch *)arg;
     for (;;) {
-      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(gTpTouchWaitMs));   // a 40 ms check also catches a line that was already low
+      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(gTpTouchWaitMs));   // the timed check also catches a line that was already low
       if (digitalRead(TP_INT) != LOW && !gTouchIrq && !t->live) continue;
       uint8_t quiet = 0;
       while (quiet < 6) {                            // keep reading until the finger has been gone for ~24 ms

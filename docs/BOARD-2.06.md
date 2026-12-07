@@ -25,5 +25,5 @@ Measured with our own sketch on a real board (Phase 0), not copied from a web pa
 ## Not yet confirmed
 - Touch coordinates at the four corners (numbers not recorded), the real corner radius.
 - RTC, accuracy of the battery gauge and charging readings, battery connector polarity (check before connecting a battery), a long battery run down to empty.
-- Board size in mm (the 3D-printed back cover was designed from measurements).
+- Board size in mm.
 - Screens other than the main one keep the round layout and are shown through the 410-column window; edge items were moved inward.

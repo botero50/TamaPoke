@@ -136,10 +136,6 @@ size_t sdCopyRead(uint8_t slot, uint8_t *out, size_t cap) {
   memcpy(out, c.data(), c.size());
   return c.size();
 }
-std::string g_emuPowerFile;
-void sdPowerLogLine(const char *line) { g_emuPowerFile += line; g_emuPowerFile += '\n'; }
-void sdPowerLogDump() { Serial.print(g_emuPowerFile.c_str()); }
-void sdPowerLogClear() { g_emuPowerFile.clear(); }
 void sdCopyClear() { g_emuCopy[0].clear(); g_emuCopy[1].clear(); }
 bool nvsUsage(uint16_t *, uint16_t *) { return false; }
 

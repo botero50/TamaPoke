@@ -81,15 +81,13 @@ static inline bool screenTimeoutDue(const ScreenTimeoutCtx &c) {
 #define POWERLOG_N 360
 #define POWERLOG_EVERY_S 120
 enum : uint8_t { PST_AWAKE = 0, PST_DIM, PST_OFF, PST_STANDBY, PST_COUNT };
-// aux = light-sleep wake-ups since boot (low 16 bits), cpu = chip speed in tens of MHz, opt = the PWRX experiment
-// switches: they say what the chip was doing, not only how fast the charge fell
-struct PowerSample { uint32_t sec; uint16_t mv; uint8_t pct; uint8_t state; uint16_t aux; uint8_t cpu; uint8_t opt; };
+struct PowerSample { uint32_t sec; uint16_t mv; uint8_t pct; uint8_t state; };
 
 struct PowerLog {
   PowerSample s[POWERLOG_N];
   uint16_t head = 0, count = 0;
-  void add(uint32_t sec, uint16_t mv, uint8_t pct, uint8_t state, uint16_t aux = 0, uint8_t cpu = 0, uint8_t opt = 0) {
-    s[head] = { sec, mv, pct, state, aux, cpu, opt };
+  void add(uint32_t sec, uint16_t mv, uint8_t pct, uint8_t state) {
+    s[head] = { sec, mv, pct, state };
     head = (uint16_t)((head + 1) % POWERLOG_N);
     if (count < POWERLOG_N) count++;
   }

@@ -214,27 +214,6 @@ size_t sdCopyRead(uint8_t slot, uint8_t *out, size_t cap) {
   return got == size ? got : 0;
 }
 
-#define POWER_FILE "/save/power.txt"
-void sdPowerLogLine(const char *line) {
-  if (!sdReady) return;
-  SD_MMC.mkdir("/save");
-  File f = SD_MMC.open(POWER_FILE, FILE_APPEND);
-  if (f && f.size() > 65536) { f.close(); SD_MMC.remove(POWER_FILE); f = SD_MMC.open(POWER_FILE, FILE_WRITE); }
-  if (!f) return;
-  f.println(line);
-  f.close();
-}
-void sdPowerLogDump() {
-  if (!sdReady) return;
-  File f = SD_MMC.open(POWER_FILE, FILE_READ);
-  if (!f) return;
-  uint8_t buf[128];
-  int n;
-  while ((n = f.read(buf, sizeof(buf))) > 0) Serial.write(buf, n);
-  f.close();
-}
-void sdPowerLogClear() { if (sdReady) SD_MMC.remove(POWER_FILE); }
-
 void sdCopyClear() {
   if (!sdReady) return;
   for (uint8_t k = 0; k < 2; k++) {
