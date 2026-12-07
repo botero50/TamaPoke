@@ -315,7 +315,7 @@ The Care page has two more rows. **Screen timeout**: on battery and untouched, t
 20 s, 30 s, 1 min or 2 min**, or **Never**. The watch starts at 20 s, the ball at Never. A button press that wakes the screen
 by accident is covered too: it goes dark again after the same time. It stays on while plugged in and during games, music,
 alarms, ceremonies, Wi-Fi sync and link play. In the battery saver levels a long timeout is shortened (15 s at 20 %, 10 s at
-10 %). **Standby clock**: switches the plugged-in clock on or off; it starts **off on the watch** and on on the ball.
+10 %). **Standby clock**: switches the plugged-in clock on or off; it starts on, on both the watch and the ball.
 
 On the watch, with the screen off the panel is now switched off completely and the touch line is checked less often. In
 short runs on one watch with its 400 mAh battery, the drain with the screen off fell from about 12 % to about 6 % an hour.
