@@ -254,6 +254,8 @@ enum StrId : uint16_t {
   S_FRUIT_POWER, S_FRUIT_GUARD, S_FRUIT_SWIFT, S_FRUIT_GAIN_FMT, S_FRUIT_BEST,
   // screen timeout and standby clock
   S_SCR_TIMEOUT, S_STBY_CLOCK, S_NEVER,
+  // one-a-day mode
+  S_MODE_TITLE, S_MODE_CLASSIC, S_MODE_DAILY, S_MODE_HINT,
   STR_COUNT
 };
 

@@ -354,7 +354,7 @@ static void gameTests() {
   pet.secretRun = 0;
 
   // the About page: five taps on the version
-  clockOpen = true; settingsPage = 7;
+  clockOpen = true; settingsPage = 8;   /* SET_ABOUT */
   for (int i = 0; i < 4; i++) clockTap(233, 256);
   ck(pet.secretRun == 0, "four taps on the version do nothing");
   clockTap(233, 256);

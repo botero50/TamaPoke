@@ -60,7 +60,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.14-funpack.80"
+#define FW_VERSION "3.14-funpack.81"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -282,7 +282,7 @@ int clockY = 2026, clockMo = 1, clockD = 1;   // the date being edited
 bool clockDateMode = false;                    // the time page is showing the date
 bool clockDateEdited = false;                  // a date button was pressed: OK applies the date too
 // settings pages, swiped left/right
-enum { SET_TIME, SET_VOLUME, SET_BRIGHT, SET_LANG, SET_ALARM, SET_PARENT, SET_CARE, SET_ABOUT, SET_PAGES };
+enum { SET_TIME, SET_VOLUME, SET_BRIGHT, SET_LANG, SET_ALARM, SET_PARENT, SET_CARE, SET_MODE, SET_ABOUT, SET_PAGES };
 uint8_t gBright = 7;           // screen brightness 1..10, saved under "bri"
 uint8_t gSaverMode = BSM_AUTO;   // battery saver: auto (saves at 20 % and 10 %), off, always; saved under "bsm"
 uint8_t gPowerLevel = PL_NORMAL;
@@ -1205,9 +1205,13 @@ void loop() {
   // A farewell or release just finished: the creature is waiting for a slot.
   // With room it simply joins; with a full party the player is taken straight
   // to the party screen to choose who it replaces, or to let it go.
+  // one a day: only when nothing is open, so nobody changes in the middle of a game or a battle
+  if (!partyPick && (screenOff || uiCurrentScreen() == SCR_MAIN)) pet.dailyStep();
   if (pet.endedKind != CER_NONE && !partyPick) {
-    // party first, then the box; only a full box makes it your choice
-    if (party.add(pet.endedMon) || party.boxAdd(pet.endedMon)) {
+    // party first, then the box; only a full box makes it your choice. One-a-day goes straight to the box.
+    const bool toBox = pet.endedToBox;
+    pet.endedToBox = false;
+    if ((!toBox && party.add(pet.endedMon)) || party.boxAdd(pet.endedMon)) {
       snprintf(partyBannerName, sizeof(partyBannerName), "%s",
                pet.endedMon.nick[0] ? pet.endedMon.nick : DEX_TBL[pet.endedMon.dex].name);
       partyBannerUntil = now + 3500;
@@ -5752,6 +5756,8 @@ void renderClock() {
     renderParentPage();
   } else if (settingsPage == SET_CARE) {
     renderCarePage();
+  } else if (settingsPage == SET_MODE) {
+    renderModePage();
   } else {
     settingsTitle(T(S_ABOUT));
     drawLogo(196);
@@ -5936,6 +5942,8 @@ void clockTap(int16_t x, int16_t y) {
     parentPageTap(x, y);
   } else if (settingsPage == SET_CARE) {
     carePageTap(x, y);
+  } else if (settingsPage == SET_MODE) {
+    modePageTap(x, y);
   } else if (settingsPage == SET_ABOUT) {
     if (y >= 236 && y <= 276 && x >= CX - 100 && x <= CX + 100) {   // five taps on the version wake the secret game
       static uint8_t taps = 0;
@@ -14017,6 +14025,30 @@ static const char *screenTimeoutName(char *buf, size_t n) {
   if (ms >= 60000UL) snprintf(buf, n, "%u min", (unsigned)(ms / 60000UL));
   else snprintf(buf, n, "%u s", (unsigned)(ms / 1000UL));
   return buf;
+}
+
+#define MODE_ROW_Y(i) (126 + (i) * 66)
+void renderModePage() {
+  settingsTitle(T(S_MODE_TITLE));
+  for (int i = 0; i < 2; i++) {
+    const bool on = pet.gameMode == i;
+    gfx->fillRoundRect(PAR_ROW_X, MODE_ROW_Y(i), PAR_ROW_W, 56, 14, on ? UI_BAR_OK : UI_WHITE);
+    gfx->drawRoundRect(PAR_ROW_X, MODE_ROW_Y(i), PAR_ROW_W, 56, 14, UI_INK);
+    uiTextFit(UIF_MID, CX, MODE_ROW_Y(i) + 37, T(i ? S_MODE_DAILY : S_MODE_CLASSIC), on ? UI_WHITE : UI_INK, 1, PAR_ROW_W - 24);
+  }
+  if (pet.daily()) {
+    uiTextFit(UIF_SMALL, CX, 280, T(S_MODE_HINT), UI_INK, 1, 320);
+    uiText(UIF_TINY, CX, 304, "8:00  -  14:00  -  20:00", UI_TRACK_TEXT, 1);
+  }
+}
+
+void modePageTap(int16_t x, int16_t y) {
+  if (x < PAR_ROW_X || x > PAR_ROW_X + PAR_ROW_W) return;
+  for (int i = 0; i < 2; i++) {
+    if (y < MODE_ROW_Y(i) || y > MODE_ROW_Y(i) + 56 || pet.gameMode == i) continue;
+    pet.setGameMode((uint8_t)i);
+    sfxPlay(SFX_TAP);
+  }
 }
 
 void renderCarePage() {

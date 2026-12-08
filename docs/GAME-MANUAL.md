@@ -980,3 +980,11 @@ To look at one without hunting for a species, use the serial `BIOME <0-6>`
 command (0 meadow, 1 beach, 2 forest, 3 volcano, 4 mountain, 5 snow, 6 graveyard).
 It is not saved; a reboot goes back to the species' own biome.
 
+## One a day
+
+Settings, GAME MODE. **Classic** is the game as always. With **One a day** a new Pokemon
+hatches by itself every morning at 8:00. It can evolve at 14:00 and again at 20:00 (tap it as
+usual; anything not tapped happens before it leaves), and it levels up as the day goes. The next
+morning it goes to the box, whatever care it had, and the new one takes its place. Your team of six
+is not touched. It never runs away and there is no farewell button. If the device was off, only one
+new Pokemon comes. It needs the clock to be set.

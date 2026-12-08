@@ -159,7 +159,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "Baya Fuerza", "Baya Guardia", "Baya Rapida", "Entrenamiento +%u", "Ya esta al maximo",
     // screen timeout and standby clock
-    "Pantalla se apaga", "Reloj en espera", "Nunca", },
+    "Pantalla se apaga", "Reloj en espera", "Nunca", "MODO DE JUEGO", "Clasico", "Uno por dia", "Un Pokemon nuevo cada manana", },
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -313,7 +313,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "Power Fruit", "Guard Fruit", "Swift Fruit", "Training +%u", "Already at its best",
     // screen timeout and standby clock
-    "Screen off after", "Standby clock", "Never", },
+    "Screen off after", "Standby clock", "Never", "GAME MODE", "Classic", "One a day", "A new Pokemon every morning", },
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -466,7 +466,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "Fruit Force", "Fruit Garde", "Fruit Vite", "Entrainement +%u", "Deja au maximum",
     // screen timeout and standby clock
-    "Ecran eteint apres", "Horloge veille", "Jamais", },
+    "Ecran eteint apres", "Horloge veille", "Jamais", "MODE DE JEU", "Classique", "Un par jour", "Un nouveau Pokemon chaque matin", },
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefaellt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -619,7 +619,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "Kraftfrucht", "Wehrfrucht", "Flinkfrucht", "Training +%u", "Schon am Maximum",
     // screen timeout and standby clock
-    "Bildschirm aus nach", "Standby-Uhr", "Nie", },
+    "Bildschirm aus nach", "Standby-Uhr", "Nie", "SPIELMODUS", "Klassisch", "Eins pro Tag", "Jeden Morgen ein neues Pokemon", },
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -772,7 +772,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "Frutto Forza", "Frutto Guardia", "Frutto Rapido", "Allenamento +%u", "Gia al massimo",
     // screen timeout and standby clock
-    "Schermo spento dopo", "Orologio standby", "Mai", },
+    "Schermo spento dopo", "Orologio standby", "Mai", "MODO DI GIOCO", "Classico", "Uno al giorno", "Un nuovo Pokemon ogni mattina", },
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -925,7 +925,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "Fruta Forca", "Fruta Guarda", "Fruta Veloz", "Treino +%u", "Ja esta no maximo",
     // screen timeout and standby clock
-    "Tela apaga em", "Relogio em espera", "Nunca", },
+    "Tela apaga em", "Relogio em espera", "Nunca", "MODO DE JOGO", "Classico", "Um por dia", "Um Pokemon novo cada manha", },
   // ---------------- ZH (simplified) ----------------
   // The only rows allowed non-ASCII: glyphs come from cjkfont.h (tools/gen_cjk.py).
   {
@@ -1080,7 +1080,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "力量果", "守护果", "迅捷果", "训练 +%u", "已经是最强了",
     // screen timeout and standby clock
-    "息屏时间", "待机时钟", "从不", },
+    "息屏时间", "待机时钟", "从不", "游戏模式", "经典", "每日一只", "每天早上一只新宝可梦", },
   // ---------------- KO ----------------
   {
     "진화 중!", "냠냠!", "좋아해요!", "배고파요!", "목욕이 필요해요!",
@@ -1234,7 +1234,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     // training fruits
     "힘 열매", "수호 열매", "신속 열매", "훈련 +%u", "이미 최고예요",
     // screen timeout and standby clock
-    "화면 꺼짐", "대기 시계", "안 함", },
+    "화면 꺼짐", "대기 시계", "안 함", "게임 모드", "클래식", "하루 한 마리", "매일 아침 새 포켓몬", },
 };
 
 // Medal names in their three lengths [language][medal].

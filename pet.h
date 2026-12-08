@@ -1,4 +1,5 @@
 #pragma once
+#include "daily.h"
 #include <stdint.h>
 
 // Timers hold a millis() deadline, with 0 meaning "off". millis() wraps after 49.7
@@ -1123,6 +1124,16 @@ public:
   void clean(uint8_t gain = 100);   // a wash: CLEAN up by gain; the poop stays for the broom
   bool sweep();                     // the broom: the poop goes; false when there is none
   void caress();  // pet the creature
+  // "One a day" (daily.h). dailyStep() is called by the screen when nothing is in the way: it keeps the
+  // day's level up, and at 8:00 sends the companion to the box and hatches the next one (true then).
+  uint8_t gameMode = 0;        // 0 classic, 1 one a day
+  uint32_t dailyDay = 0;       // the day the companion belongs to, 0 = not set
+  uint8_t dailyEvos = 0;       // evolutions done today
+  uint16_t lvlBonus = 0;       // levels on top of its age, from one-a-day mode
+  bool endedToBox = false;     // endedMon goes to the box, not into the team
+  bool daily() const { return gameMode == 1; }
+  void setGameMode(uint8_t m);
+  bool dailyStep();
   void eggTap();  // tap the egg: 3 taps and it hatches
   void newEgg();   // start over with a random starter
   void release();  // release (long press + confirm)
@@ -1202,7 +1213,7 @@ public:
   // 3 days (level 73), so declining it to raise a stronger battler is a real
   // choice rather than an accident.
   uint8_t level() const {
-    uint32_t l = 1 + ageMinutes / MINUTES_PER_LEVEL;
+    uint32_t l = 1 + ageMinutes / MINUTES_PER_LEVEL + lvlBonus;
     return l > MAX_LEVEL ? MAX_LEVEL : (uint8_t)l;
   }
   bool isRegistered(int16_t dex) const {
@@ -1395,6 +1406,7 @@ private:
   void applyAutoSleep();
   void autoCare();                      // one need back up, silently (see pluggedIdle)
   void hatch();
+  void changeForm();           // the evolution itself, once someone has decided it may happen
   void registerSpecies(int16_t dex);
   void save();
   void load();
