@@ -9,12 +9,11 @@
 // A runaway does not: it is the game's one punishing outcome, and letting a
 // neglected pet come back as a team member would take the sting out of it.
 #define PARTY_SLOTS 6
-// The box: storage beyond the six that fight. Deliberately a SEPARATE NVS key
-// rather than a bigger party blob -- growing that blob would change its stride
-// and the length-based migration in begin() cannot tell a stride change from a
-// slot-count change, so an existing party would be read back misaligned. A new
-// key is purely additive and cannot corrupt anything.
-#define BOX_SLOTS 18
+// The box: storage beyond the six that fight, big enough to keep one of every species (56 boxes of 18).
+// It does not fit in NVS, so on the board it lives in a file in the internal flash (FFat), which an update
+// does not erase. A save from when the box had 18 slots in NVS is moved over the first time it loads.
+#define BOX_SLOTS 1008
+#define BOX_LEGACY_SLOTS 18
 #define MOVE_SLOTS 4    // the same four every trainer gets in the real games
 
 // A retired pet. Its level is frozen at the moment it joined; it does not keep
@@ -47,6 +46,14 @@ struct __attribute__((packed)) PartyExt {
   uint8_t live;
 };
 
+// The box as bytes, for its file and for backups: a header and one record for each occupied slot.
+#define BOX_HDR 4
+#define BOX_REC (2 + sizeof(PartyMon) + sizeof(PartyExt) + 1)
+#define BOX_BLOB_MAX (BOX_HDR + BOX_SLOTS * BOX_REC)
+size_t boxStoreRead(uint8_t *out, size_t cap);              // 0 if there is none
+bool boxStoreWrite(const uint8_t *data, size_t n);
+void boxStoreClear();
+
 class Party {
 public:
   PartyExt ext[PARTY_SLOTS];
@@ -71,14 +78,14 @@ public:
   void replaceAt(uint8_t i, const PartyMon &m);
   void releaseAt(uint8_t i);    // free a slot again
   void save();
-  uint8_t boxCount() const;
+  uint16_t boxCount() const;
   int boxFirstFree() const;
   bool boxAdd(const PartyMon &m);     // into the first free box slot
-  void boxReleaseAt(uint8_t i);
+  void boxReleaseAt(uint16_t i);
   void boxSave();
   // Swaps a party slot with a box slot. Either may be empty, so this doubles as
   // deposit and withdraw rather than needing three separate operations.
-  void swapPartyBox(uint8_t partyIdx, uint8_t boxIdx);
+  void swapPartyBox(uint8_t partyIdx, uint16_t boxIdx);
 
   // combat stats of a party member, same formula as the live pet's
   uint16_t atkOf(const PartyMon &m) const;
@@ -89,6 +96,8 @@ public:
   uint16_t spdOf(const PartyMon &m) const;
 
 private:
+  void boxLoad();
+  bool boxStore() const;
   Preferences prefs;
 };
 

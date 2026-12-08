@@ -1,10 +1,15 @@
 #include "save.h"
+#include "party.h"
 #include <Arduino.h>
 #include <Preferences.h>
 #include <string.h>
 
 // Every key the firmware persists. Adding one here is the whole job of adding
 // it to the backup; save_test fails if a key exists in NVS and not in this list.
+#define BOX_KEY "bxall"
+static_assert(BOX_BLOB_MAX + 8192 <= SAVE_MAX_BYTES && BOX_BLOB_MAX < 65536, "a full box must fit in a backup");
+static bool isBoxKey(const char *k) { return !strcmp(k, BOX_KEY); }
+
 const SaveField SAVE_FIELDS[] = {
   // the creature
   { "init", SK_BOOL },  { "full", SK_U8 },    { "joy", SK_U8 },
@@ -83,6 +88,9 @@ const SaveField SAVE_FIELDS[] = {
   { "nurs", SK_BYTES }, { "eggB", SK_BOOL },
   // the banked creatures
   { "party", SK_BYTES }, { "box", SK_BYTES },
+  // the whole box (party.h). Not read from NVS: boxStoreRead/Write know where it lives. "box", "phbx"
+  // and "pxb" stay listed so a backup from before it can still be restored.
+  { BOX_KEY, SK_BYTES },
   // settings, so a restored device plays the way it did
   { "lang", SK_U8 },    { "snd", SK_BOOL },   { "vol", SK_U8 },
   { "vol2", SK_U8 },
@@ -93,7 +101,7 @@ const SaveField SAVE_FIELDS[] = {
 };
 const uint16_t SAVE_FIELD_COUNT = sizeof(SAVE_FIELDS) / sizeof(SAVE_FIELDS[0]);
 
-#define MAX_VAL 768        // the box is the largest, at 18 records
+#define MAX_VAL 768        // the largest NVS value; the box (BOX_KEY) has its own limit
 
 static bool isLocalKey(const char *k) {
   return !strcmp(k, SAVE_CUT_KEY) || !strcmp(k, SAVE_RECOVERED_KEY);
@@ -171,7 +179,7 @@ size_t saveExportSize() {
   size_t n = SAVE_HDR + 2;
   for (uint16_t i = 0; i < SAVE_FIELD_COUNT; i++)
     n += 1 + strlen(SAVE_FIELDS[i].key) + 1 + 2 + MAX_VAL / 16;
-  return n + 1024;                   // the two big blobs
+  return n + 1024 + BOX_BLOB_MAX;    // the two big blobs and a full box
 }
 
 size_t saveExport(uint8_t *out, size_t cap) {
@@ -184,17 +192,27 @@ size_t saveExport(uint8_t *out, size_t cap) {
   for (uint16_t i = 0; i < SAVE_FIELD_COUNT; i++) {
     const SaveField &f = SAVE_FIELDS[i];
     if (isLocalKey(f.key)) continue;
-    int n = readField(p, f, val);
+    uint8_t *big = nullptr;
+    int n;
+    if (isBoxKey(f.key)) {
+      big = (uint8_t *)malloc(BOX_BLOB_MAX);
+      if (!big) { p.end(); return 0; }   // a backup without the box would be a lie
+      n = (int)boxStoreRead(big, BOX_BLOB_MAX);
+      if (!n) { free(big); continue; }
+    } else {
+      n = readField(p, f, val);
+    }
     if (n < 0) continue;             // absent: nothing to back up
     size_t klen = strlen(f.key);
     if (klen > 15) continue;         // NVS keys cannot be longer anyway
-    if (at + 1 + klen + 1 + 2 + (size_t)n + 2 > cap) { p.end(); return 0; }
+    if (at + 1 + klen + 1 + 2 + (size_t)n + 2 > cap) { free(big); p.end(); return 0; }
     out[at++] = (uint8_t)klen;
     memcpy(out + at, f.key, klen); at += klen;
     out[at++] = f.kind;
     out[at++] = (uint8_t)(n & 0xFF);
     out[at++] = (uint8_t)(n >> 8);
-    memcpy(out + at, val, (size_t)n); at += (size_t)n;
+    memcpy(out + at, big ? big : val, (size_t)n); at += (size_t)n;
+    free(big);
     count++;
   }
   p.end();
@@ -241,7 +259,8 @@ static bool blobValid(const uint8_t *in, size_t n) {
     size_t vat = at + 1 + klen;
     uint8_t kind = in[vat];
     uint16_t vlen = (uint16_t)in[vat + 1] | ((uint16_t)in[vat + 2] << 8);
-    if (vlen > MAX_VAL) return false;
+    const bool isBox = klen == strlen(BOX_KEY) && !memcmp(in + at + 1, BOX_KEY, klen);
+    if (vlen > (isBox ? BOX_BLOB_MAX : MAX_VAL)) return false;
     if (vat + 3 + vlen > n - 2) return false;
     uint8_t w = widthOf(kind);
     if (w && vlen != w) return false;          // a scalar of the wrong width
@@ -274,6 +293,15 @@ bool saveImport(const uint8_t *in, size_t n) {
   Preferences p;
   p.begin("tamapoke", false);
   p.putBool(SAVE_CUT_KEY, true);
+  // The box first: if it cannot be written, nothing else has changed yet. A backup from before the big
+  // box has none, and brings its 18 slots in "box", which Party::begin() moves over.
+  uint16_t boxLen = 0;
+  const uint8_t *boxv = blobFind(in, n, BOX_KEY, &boxLen);
+  if (boxv && boxLen) {
+    if (!boxStoreWrite(boxv, boxLen)) { p.putBool(SAVE_CUT_KEY, false); p.end(); return false; }
+  } else {
+    boxStoreClear();
+  }
   size_t at = SAVE_HDR;
   while (at + 4 <= n - 2) {
     uint8_t klen = in[at];
@@ -283,14 +311,14 @@ bool saveImport(const uint8_t *in, size_t n) {
     uint8_t kind = in[vat];
     uint16_t vlen = (uint16_t)in[vat + 1] | ((uint16_t)in[vat + 2] << 8);
     const SaveField *f = fieldFor(key, kind);
-    if (f && !isLocalKey(key)) writeField(p, *f, in + vat + 3, vlen);
+    if (f && !isLocalKey(key) && !isBoxKey(key)) writeField(p, *f, in + vat + 3, vlen);
     at = vat + 3 + vlen;
   }
   // Keys the backup does not contain must not survive from whatever save happened
   // to be on the device. An empty blob counts as absent: writeField cannot store one.
   for (uint16_t i = 0; i < SAVE_FIELD_COUNT; i++) {
     const SaveField &f = SAVE_FIELDS[i];
-    if (isLocalKey(f.key) || !p.isKey(f.key)) continue;
+    if (isLocalKey(f.key) || isBoxKey(f.key) || !p.isKey(f.key)) continue;
     uint16_t vlen = 0;
     if (!blobFind(in, n, f.key, &vlen) || (f.kind == SK_BYTES && !vlen)) p.remove(f.key);
   }

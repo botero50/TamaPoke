@@ -615,6 +615,9 @@ brings ELECTIVIRE, MAGMORTAR and RHYPERIOR waiting on exactly the same thing.
 - A **runaway does not join.** It's the one ending with a cost, and letting a
   neglected pet come back on the team would remove it. **Neither does an early
   retire** — see "Retiring a creature early" below.
+- **The box holds 1008**, enough for one of every Pokemon: 168 pages of six.
+  `<` and `>` turn one page, `<<` and `>>` jump ten, and they go round the ends.
+  It is part of **Save my pet** backups.
 - **Letting one go for good.** Tap a party or box slot to open its sheet;
   **RELEASE** removes that creature permanently. It asks first, every time, and
   the creature does not fall through into the box — this is the one way to free

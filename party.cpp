@@ -2,8 +2,84 @@
 #include <stdlib.h>
 #include <string.h>
 #include "dex.h"
+#ifdef ARDUINO_ARCH_ESP32
+#include <FFat.h>
+#endif
 
 Party party;
+
+#ifdef ARDUINO_ARCH_ESP32
+// The file is the bytes followed by their CRC32. A new one is written beside the old and only then takes
+// its name, so a power cut leaves at least one whole file.
+#define BOX_FILE "/box.bin"
+#define BOX_TMP "/box.tmp"
+static bool boxMounted() {
+  static bool ok = false;
+  if (!ok) ok = FFat.begin(true);   // formats the partition the first time
+  return ok;
+}
+static uint32_t boxCrc(const uint8_t *p, size_t n) {
+  uint32_t c = 0xFFFFFFFFu;
+  for (size_t i = 0; i < n; i++) {
+    c ^= p[i];
+    for (int b = 0; b < 8; b++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1)));
+  }
+  return ~c;
+}
+static size_t boxReadFile(const char *path, uint8_t *out, size_t cap) {
+  File f = FFat.open(path, FILE_READ);
+  if (!f) return 0;
+  size_t size = f.size();
+  uint32_t crc = 0;
+  bool ok = size > 4 && size - 4 <= cap && f.read(out, size - 4) == size - 4 && f.read((uint8_t *)&crc, 4) == 4;
+  f.close();
+  return ok && crc == boxCrc(out, size - 4) ? size - 4 : 0;
+}
+size_t boxStoreRead(uint8_t *out, size_t cap) {
+  if (!boxMounted()) return 0;
+  size_t n = boxReadFile(BOX_FILE, out, cap);
+  return n ? n : boxReadFile(BOX_TMP, out, cap);
+}
+bool boxStoreWrite(const uint8_t *data, size_t n) {
+  if (!boxMounted()) return false;
+  File f = FFat.open(BOX_TMP, FILE_WRITE);
+  if (!f) return false;
+  const uint32_t crc = boxCrc(data, n);
+  bool ok = f.write(data, n) == n && f.write((const uint8_t *)&crc, 4) == 4;
+  f.close();
+  if (!ok) return false;
+  FFat.remove(BOX_FILE);
+  return FFat.rename(BOX_TMP, BOX_FILE);
+}
+void boxStoreClear() {
+  if (!boxMounted()) return;
+  FFat.remove(BOX_FILE);
+  FFat.remove(BOX_TMP);
+}
+#else
+// The emulator and the tests keep the same bytes under one key of their pretend NVS.
+size_t boxStoreRead(uint8_t *out, size_t cap) {
+  Preferences p;
+  p.begin("tamapoke", true);
+  size_t n = p.isKey("bxall") ? p.getBytesLength("bxall") : 0;
+  if (n && n <= cap) p.getBytes("bxall", out, n); else n = 0;
+  p.end();
+  return n;
+}
+bool boxStoreWrite(const uint8_t *data, size_t n) {
+  Preferences p;
+  p.begin("tamapoke", false);
+  p.putBytes("bxall", data, n);
+  p.end();
+  return true;
+}
+void boxStoreClear() {
+  Preferences p;
+  p.begin("tamapoke", false);
+  p.remove("bxall");
+  p.end();
+}
+#endif
 
 // Same NVS namespace as the pet on purpose: WIPE (Pet::factoryReset) calls
 // clear() on it, and a factory reset that left the party behind would be a lie.
@@ -53,42 +129,64 @@ void Party::begin() {
     if (s.dex < 1 || s.dex > DEX_COUNT) s.dex = 0;
     s.nick[sizeof(s.nick) - 1] = 0;
   }
-  // The box is a separate key and simply absent on an older save, which leaves
-  // it zeroed -- exactly what an empty box is.
-  for (auto &s : box) s = PartyMon();
-  size_t boxStored = prefs.getBytesLength("box");
-  if (boxStored == sizeof(box)) {
-    prefs.getBytes("box", box, sizeof(box));
-  } else if (boxStored > sizeof(box) && boxStored % sizeof(PartyMon) == 0) {
-    // Same as the party above: a later build with more box slots. Keep the
-    // first BOX_SLOTS rather than dropping the whole box on the floor, which is
-    // what happened before -- getBytes refuses an oversized blob outright.
-    uint8_t *tmp = (uint8_t *)malloc(boxStored);
-    if (tmp) {
-      if (prefs.getBytes("box", tmp, boxStored) == boxStored)
-        memcpy(box, tmp, sizeof(box));
-      free(tmp);
-    }
-  }
-  for (auto &s : box) {
-    if (s.dex < 1 || s.dex > DEX_COUNT) s.dex = 0;
-    s.nick[sizeof(s.nick) - 1] = 0;
-  }
   // Health: everyone is at full unless a valid record says otherwise, which is what
   // a save from before it existed gives.
   for (auto &p : hpPct) p = 100;
-  for (auto &p : boxHpPct) p = 100;
   if (prefs.getBytesLength("phpp") == sizeof(hpPct)) prefs.getBytes("phpp", hpPct, sizeof(hpPct));
-  if (prefs.getBytesLength("phbx") == sizeof(boxHpPct)) prefs.getBytes("phbx", boxHpPct, sizeof(boxHpPct));
   for (auto &p : hpPct) if (p > 100) p = 100;
-  for (auto &p : boxHpPct) if (p > 100) p = 100;
   // the raising state of swapped-out companions: absent on an older save = all frozen, as before
   memset(ext, 0, sizeof(ext));
-  memset(boxExt, 0, sizeof(boxExt));
   if (prefs.getBytesLength("pxp") == sizeof(ext)) prefs.getBytes("pxp", ext, sizeof(ext));
-  if (prefs.getBytesLength("pxb") == sizeof(boxExt)) prefs.getBytes("pxb", boxExt, sizeof(boxExt));
   for (int i = 0; i < PARTY_SLOTS; i++) if (slots[i].empty() || ext[i].live > 1) memset(&ext[i], 0, sizeof(PartyExt));
-  for (int i = 0; i < BOX_SLOTS; i++) if (box[i].empty() || boxExt[i].live > 1) memset(&boxExt[i], 0, sizeof(PartyExt));
+  boxLoad();
+}
+
+// Reads the box: the old 18-slot keys in NVS if they are there (an older save, or an older backup just
+// restored), which are then moved to the box's own store; otherwise the store itself.
+void Party::boxLoad() {
+  for (auto &m : box) m = PartyMon();
+  memset(boxExt, 0, sizeof(boxExt));
+  for (auto &p : boxHpPct) p = 100;
+  const bool legacy = prefs.isKey("box");
+  if (legacy) {
+    const size_t want = BOX_LEGACY_SLOTS * sizeof(PartyMon), got = prefs.getBytesLength("box");
+    if (got >= want && got % sizeof(PartyMon) == 0) {
+      uint8_t *tmp = (uint8_t *)malloc(got);
+      if (tmp) {
+        if (prefs.getBytes("box", tmp, got) == got) memcpy(box, tmp, want);
+        free(tmp);
+      }
+    }
+    if (prefs.getBytesLength("phbx") == BOX_LEGACY_SLOTS) prefs.getBytes("phbx", boxHpPct, BOX_LEGACY_SLOTS);
+    if (prefs.getBytesLength("pxb") == BOX_LEGACY_SLOTS * sizeof(PartyExt)) prefs.getBytes("pxb", boxExt, BOX_LEGACY_SLOTS * sizeof(PartyExt));
+  } else {
+    uint8_t *buf = (uint8_t *)malloc(BOX_BLOB_MAX);
+    if (buf) {
+      size_t n = boxStoreRead(buf, BOX_BLOB_MAX);
+      if (n >= BOX_HDR && buf[0] == 'B' && buf[1] == 'X' && buf[2] == sizeof(PartyMon) && buf[3] == sizeof(PartyExt)) {
+        for (size_t at = BOX_HDR; at + BOX_REC <= n; at += BOX_REC) {
+          uint16_t i;
+          memcpy(&i, buf + at, 2);
+          if (i >= BOX_SLOTS) continue;
+          memcpy(&box[i], buf + at + 2, sizeof(PartyMon));
+          memcpy(&boxExt[i], buf + at + 2 + sizeof(PartyMon), sizeof(PartyExt));
+          boxHpPct[i] = buf[at + 2 + sizeof(PartyMon) + sizeof(PartyExt)];
+        }
+      }
+      free(buf);
+    }
+  }
+  for (int i = 0; i < BOX_SLOTS; i++) {
+    if (box[i].dex < 1 || box[i].dex > DEX_COUNT) box[i].dex = 0;
+    box[i].nick[sizeof(box[i].nick) - 1] = 0;
+    if (boxHpPct[i] > 100) boxHpPct[i] = 100;
+    if (box[i].empty() || boxExt[i].live > 1) memset(&boxExt[i], 0, sizeof(PartyExt));
+  }
+  if (legacy && boxStore()) {   // the old keys go only once the box is safely written
+    prefs.remove("box");
+    prefs.remove("phbx");
+    prefs.remove("pxb");
+  }
 }
 
 bool Party::anyHurt() const {
@@ -110,14 +208,28 @@ void Party::save() {
   prefs.putBytes("pxp", ext, sizeof(ext));
 }
 
-void Party::boxSave() {
-  prefs.putBytes("box", box, sizeof(box));
-  prefs.putBytes("phbx", boxHpPct, sizeof(boxHpPct));
-  prefs.putBytes("pxb", boxExt, sizeof(boxExt));
+bool Party::boxStore() const {
+  uint8_t *buf = (uint8_t *)malloc(BOX_BLOB_MAX);
+  if (!buf) return false;
+  buf[0] = 'B'; buf[1] = 'X'; buf[2] = sizeof(PartyMon); buf[3] = sizeof(PartyExt);
+  size_t at = BOX_HDR;
+  for (uint16_t i = 0; i < BOX_SLOTS; i++) {
+    if (box[i].empty()) continue;
+    memcpy(buf + at, &i, 2);
+    memcpy(buf + at + 2, &box[i], sizeof(PartyMon));
+    memcpy(buf + at + 2 + sizeof(PartyMon), &boxExt[i], sizeof(PartyExt));
+    buf[at + 2 + sizeof(PartyMon) + sizeof(PartyExt)] = boxHpPct[i];
+    at += BOX_REC;
+  }
+  const bool ok = boxStoreWrite(buf, at);
+  free(buf);
+  return ok;
 }
 
-uint8_t Party::boxCount() const {
-  uint8_t n = 0;
+void Party::boxSave() { boxStore(); }
+
+uint16_t Party::boxCount() const {
+  uint16_t n = 0;
   for (auto &s : box)
     if (!s.empty()) n++;
   return n;
@@ -139,7 +251,7 @@ bool Party::boxAdd(const PartyMon &m) {
   return true;
 }
 
-void Party::boxReleaseAt(uint8_t i) {
+void Party::boxReleaseAt(uint16_t i) {
   if (i >= BOX_SLOTS) return;
   box[i] = PartyMon();
   boxHpPct[i] = 100;
@@ -147,7 +259,7 @@ void Party::boxReleaseAt(uint8_t i) {
   boxSave();
 }
 
-void Party::swapPartyBox(uint8_t partyIdx, uint8_t boxIdx) {
+void Party::swapPartyBox(uint8_t partyIdx, uint16_t boxIdx) {
   if (partyIdx >= PARTY_SLOTS || boxIdx >= BOX_SLOTS) return;
   PartyMon t = slots[partyIdx];
   slots[partyIdx] = box[boxIdx];

@@ -61,7 +61,9 @@ size_t saveExportSize();
 #define SAVE_CUT_KEY "svW"         // the flag: a save or restore is under way
 #define SAVE_RECOVERED_KEY "svR"   // how many times a copy has rescued this board
 #define SAVE_COPY_HDR 4
-#define SAVE_COPY_CAP (4096 + SAVE_COPY_HDR)
+// the largest a whole save can be: the fields (under 8 KB) and a full box (under 48 KB)
+#define SAVE_MAX_BYTES (56 * 1024)
+#define SAVE_COPY_CAP (SAVE_MAX_BYTES + SAVE_COPY_HDR)
 #define SAVE_COPY_EVERY_MS 120000UL
 // A copy older than this is not a rescue: the card may have sat unwritten for
 // days, and a slightly mixed save beats losing all of that.

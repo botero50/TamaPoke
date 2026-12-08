@@ -97,7 +97,8 @@ static void storageTests() {
   a.boxAdd(mon(9, 20)); a.boxHpPct[0] = 55; a.boxSave();
   Party b; b.begin();
   ck(b.hpPct[0] == 35 && b.boxHpPct[0] == 55, "health is saved and loaded");
-  { Preferences pr; pr.begin("tamapoke", false); pr.remove("phpp"); pr.remove("phbx"); pr.end(); }
+  { Preferences pr; pr.begin("tamapoke", false); pr.remove("phpp");   // such a save has the old "box" key and no health
+    PartyMon old[BOX_LEGACY_SLOTS]; old[0] = mon(9, 20); pr.putBytes("box", old, sizeof(old)); pr.end(); }
   Party c; c.begin();
   ck(c.hpPct[0] == 100 && c.boxHpPct[0] == 100, "a save from before this loads everyone at full");
   { Preferences pr; pr.begin("tamapoke", false); uint8_t junk[PARTY_SLOTS] = { 250, 3, 3, 3, 3, 3 }; pr.putBytes("phpp", junk, sizeof(junk)); pr.end(); }

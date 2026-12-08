@@ -44,7 +44,7 @@ int main(){
     m.ivAtk=m.ivDef=m.ivSpe=m.ivHp=20+i; m.shiny=(i==2);
     snprintf(m.nick,sizeof(m.nick),"P%d",i);
     m.moves[0]=1+i; m.moves[1]=9; party.replaceAt(i,m); }
-  for (int i=0;i<BOX_SLOTS;i++){ PartyMon m; m.dex=1+i*3; m.level=10+i;
+  for (int i=0;i<BOX_SLOTS;i++){ PartyMon m; m.dex=1+(i*3)%DEX_COUNT; m.level=10+i%90;
     m.ivAtk=m.ivDef=m.ivSpe=m.ivHp=11; party.box[i]=m; }
   party.boxSave();
   // the Nursery: two parents visiting, and an egg they left last week
@@ -79,7 +79,7 @@ int main(){
     ck(inTable.size()==SAVE_FIELD_COUNT, "and the table has no duplicates");
   }
 
-  static uint8_t buf[4096];   // the firmware's EXPORT buffer
+  static uint8_t buf[SAVE_MAX_BYTES];   // the firmware's EXPORT buffer
   size_t n = saveExport(buf, sizeof(buf));
   ck(n > 0, "a save exports");
   ck(n < sizeof(buf), "and fits a sensible buffer");
@@ -152,6 +152,32 @@ int main(){
   ck(q2.slots[2].shiny, "and a banked shiny is still shiny");
   ck(q2.boxCount()==BOX_SLOTS, "the box comes back full");
   ck(q2.box[7].dex==1+7*3 && q2.box[7].level==17, "with the right creatures in it");
+
+  ck(q2.box[BOX_SLOTS-1].dex==1+((BOX_SLOTS-1)*3)%DEX_COUNT, "down to the very last slot");
+
+  // --- a backup from before the big box: 18 slots in the "box" key and no "bxall"
+  {
+    Preferences o; o.begin("tamapoke", false);
+    o.remove("bxall");
+    PartyMon old[BOX_LEGACY_SLOTS];
+    old[0].dex = 25; old[0].level = 33; old[17].dex = 150; old[17].level = 70;
+    o.putBytes("box", old, sizeof(old));
+    uint8_t hp[BOX_LEGACY_SLOTS]; memset(hp, 100, sizeof(hp)); hp[17] = 40;
+    o.putBytes("phbx", hp, sizeof(hp));
+    o.end();
+    static uint8_t ob[SAVE_MAX_BYTES];
+    size_t on = saveExport(ob, sizeof(ob));
+    ck(on && on < 4096, "an old-style backup is made");
+    ck(saveImport(buf, n), "over a full box");
+    ck(saveImport(ob, on), "it restores");
+    Party q3; q3.begin();
+    ck(q3.boxCount()==2 && q3.box[0].dex==25 && q3.box[17].dex==150 && q3.boxHpPct[17]==40,
+       "its two are in the box and nothing is left of the full one");
+    ck(!nvs().count("box") && !nvs().count("phbx") && nvs().count("bxall"), "and they moved to the box store");
+    Party q4; q4.begin();
+    ck(q4.boxCount()==2 && q4.box[17].level==70, "where they stay on the next boot");
+    ck(saveImport(buf, n), "and the full backup goes back");
+  }
 
   // --- a restore must not leave anything of whatever was there before
   {

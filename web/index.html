@@ -136,6 +136,8 @@
        downloads a small file of your creature, Pokédex,
        coins and items, after checking that the file is complete. If anything goes wrong,
        <b>Restore my pet</b> puts it all back. New board? Skip this.</p>
+    <p>Since version 1.61 the box holds 1008 and the backup includes all of it. Such a
+       backup can only be restored on 1.61 or newer; older backups still restore.</p>
     <div class="row">
       <button id="petsave">💾 Save my pet</button>
       <button id="petload">♻️ Restore my pet</button>
@@ -450,7 +452,7 @@ document.getElementById('petgo').onclick = async () => {
     while (await line(200) !== null) {}  // drop anything printed so far
     await send('IMPORT');
     while (true) {
-      const l = await line(6000);
+      const l = await line(30000);   // writing a full box takes a while
       if (l === null) { slog('No answer from the board. Try again.'); return; }
       if (l === 'IMPORT OK') { slog('Restored! The board restarts by itself.'); done = true; return; }
       if (l.startsWith('IMPORT ')) { slog('The board refused the save (' + l + '). Nothing was changed.'); return; }
