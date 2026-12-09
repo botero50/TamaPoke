@@ -151,7 +151,7 @@ void Pet::syncClock(uint32_t nowEpoch) {
   for (uint32_t i = 0; i < mins; i++) {
     ageMinutes++;
     if (isEgg()) {
-      if (ageMinutes >= 3) { recheckEgg(); hatch(); }  // hatches while you are away
+      if (ageMinutes >= eggHatchMin(daily())) { recheckEgg(); hatch(); }  // hatches while you are away
       continue;
     }
     if (sleeping && napEnd && ageMinutes >= napEnd) { napEnd = 0; wakeUp(); sleepAuto = SLEEP_NONE; }
@@ -217,7 +217,7 @@ void Pet::tick() {
   if (!frozen) ageMinutes++;   // a revived companion does not age
 
   if (isEgg()) {
-    if (ageMinutes >= 3) { recheckEgg(); hatch(); }  // if you do not touch it, it hatches by itself after 3 min
+    if (ageMinutes >= eggHatchMin(daily())) { recheckEgg(); hatch(); }  // if you do not touch it, it hatches by itself after 3 min (10 in One a day)
     return;
   }
 
@@ -451,7 +451,8 @@ bool Pet::dailyStep() {
     return false;
   }
   // A new morning. However many were missed, only one new Pokemon comes.
-  if (!isEgg()) {
+  const bool wasEgg = isEgg();
+  if (!wasEgg) {
     // what was not tapped happens now, and it leaves having lived a whole day
     while (!frozen && dailyEvos < 2 && DEX_TBL[speciesId].evolvesTo) { changeForm(); dailyEvos++; }
     const uint16_t full = dailyLevelFloor(86399);
@@ -468,7 +469,9 @@ bool Pet::dailyStep() {
   dailyEvos = 0;
   evoDeclinedLv = 0;
   evolveUntil = 0;
-  if (!starterPick) { recheckEgg(); hatch(); }
+  // The morning egg waits (eggHatchMin: 10 minutes, or three taps) so the owner sees it; an egg that was
+  // already waiting on a new morning hatches now, so none is ever stuck over a day.
+  if (!starterPick && wasEgg) { recheckEgg(); hatch(); }
   save();
   return true;
 }

@@ -26,7 +26,7 @@
   .row { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
   #log { font-family: ui-monospace, monospace; font-size:.85rem; background:#1b1b25; color:#d8dcf0;
          border-radius:10px; padding:.75rem 1rem; margin-top:1rem; max-height:220px; overflow:auto; white-space:pre-wrap; display:none; }
-  #savelog, #wifilog, #installlog { font-family: ui-monospace, monospace; font-size:.85rem; background:#1b1b25; color:#d8dcf0;
+  #savelog, #wifilog, #deplog, #installlog { font-family: ui-monospace, monospace; font-size:.85rem; background:#1b1b25; color:#d8dcf0;
          border-radius:10px; padding:.75rem 1rem; margin-top:1rem; max-height:160px; overflow:auto; white-space:pre-wrap; display:none; }
   .bar { height:10px; background:var(--track); border-radius:5px; overflow:hidden; margin-top:.75rem; display:none; }
   .bar > div { height:100%; width:0; background:var(--ok); transition: width .15s; }
@@ -175,6 +175,24 @@
        <a href="https://open-meteo.com/">Open-Meteo</a>, which gets only the rounded
        location.</p>
     <pre id="wifilog"></pre>
+  </div>
+
+  <h2><span class="num">5</span>Optional: a dedication on the start screen</h2>
+  <div class="step">
+    <p>Giving the ball or the watch as a gift? Write a name and a short message: they show
+       around the TamaPoke title for a few seconds every time it starts. Do this
+       <b>after</b> installing (step 1). Plain letters, numbers and punctuation only.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <input id="dname" placeholder="Name (up to 20)" maxlength="20" autocomplete="off">
+    </div>
+    <p><textarea id="dmsg" rows="3" cols="24" maxlength="64" placeholder="Message: up to 3 lines of 20 letters" style="width:100%;max-width:22rem;font:inherit"></textarea></p>
+    <div class="row">
+      <button id="dsend">🎁 Send to the board</button>
+      <button id="dclear">Clear the dedication</button>
+    </div>
+    <p class="note">It stays on the board through updates and is part of the <b>Save my pet</b>
+       backup. A full erase-install removes it.</p>
+    <pre id="deplog"></pre>
   </div>
 
   <h2>How to play</h2>
@@ -510,6 +528,36 @@ document.getElementById('wforget').onclick = () => withPort(async (send, line) =
   await send('WIFIOFF');
   wlog(await answered(line) ? 'The board forgot the Wi-Fi details.' : 'No answer from the board.');
 });
+
+// ---------- dedication on the start screen (DEDIC over serial) ----------
+const dlog = (m) => { const el = document.getElementById('deplog'); el.style.display = 'block';
+  el.textContent += m + '\n'; el.scrollTop = el.scrollHeight; };
+// The board shows printable ASCII only; a line of the message is at most 20 letters, at most 3 lines.
+function dedicationText() {
+  const name = document.getElementById('dname').value.trim();
+  const lines = document.getElementById('dmsg').value.replace(/\r/g, '').split('\n').map((s) => s.trim()).filter((s) => s);
+  if (/[^\x20-\x7e]/.test(name + lines.join(''))) return { err: 'Only plain letters, numbers and punctuation (no accents, emoji or symbols) show on the board.' };
+  if (/[|\t]/.test(name + lines.join(''))) return { err: 'The characters | and tab cannot be used.' };
+  if (name.length > 20) return { err: 'The name is longer than 20 characters.' };
+  if (lines.length > 3) return { err: 'The message has more than 3 lines.' };
+  if (lines.some((s) => s.length > 20)) return { err: 'A line of the message is longer than 20 characters.' };
+  return { name, msg: lines.join('|') };
+}
+async function sendDedication(name, msg, doneText) {
+  await withPort(async (send, line) => {
+    while (await line(200) !== null) {}  // drop the boot chatter
+    await send('DEDIC ' + name + '\t' + msg);
+    if (await answered(line)) dlog(doneText);
+    else dlog('No answer from the board. Is a recent TamaPoke firmware running on it?');
+  });
+}
+document.getElementById('dsend').onclick = async () => {
+  const d = dedicationText();
+  if (d.err) { dlog(d.err); return; }
+  if (!d.name && !d.msg) { dlog('Write a name or a message first (or use Clear).'); return; }
+  await sendDedication(d.name, d.msg, 'Done! It shows the next time the board starts (unplug and plug in, or restart it).');
+};
+document.getElementById('dclear').onclick = () => sendDedication('', '', 'The dedication was removed.');
 
 document.getElementById('connect').onclick = async () => {
   try {

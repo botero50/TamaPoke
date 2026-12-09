@@ -60,7 +60,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.14-funpack.81"
+#define FW_VERSION "3.14-funpack.82"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -295,6 +295,10 @@ uint8_t gStandbyClock = 1;     // watch: standby clock when plugged in, never on
 uint8_t gScreenTimeout = 0;    // ball: never (as before)
 uint8_t gStandbyClock = 1;
 #endif
+// The dedication on the boot screen, set from the installer page with DEDIC: a name (<= 20 chars) and a message
+// (<= 3 lines joined with '|', <= 62 chars), printable ASCII only. Saved under "ddn" / "ddm".
+char gDedName[21] = "";
+char gDedMsg[63] = "";
 uint8_t gTapWake = 1;        // 0 = with the screen off, only the PWR button wakes it (saved under "twk")
 uint8_t gTempF = 0;            // 1 = the weather in Fahrenheit, not Celsius (saved under "tmf")
 uint8_t gClock24 = 0;         // 1 = show the time as 13:05, not 1:05 PM (saved under "h24")
@@ -946,11 +950,56 @@ void drawLogo(int cy) {
     }
 }
 
+// Takes the dedication from untrusted text (the serial line, or the saved copy): printable ASCII only, the
+// name without '|', both cut to their limits, trailing spaces dropped.
+void dedSet(const char *name, const char *msg) {
+  size_t j = 0;
+  for (size_t i = 0; name && name[i] && j < sizeof(gDedName) - 1; i++) {
+    const uint8_t c = (uint8_t)name[i];
+    if (c >= 0x20 && c < 0x7F && c != '|') gDedName[j++] = (char)c;
+  }
+  while (j && gDedName[j - 1] == ' ') j--;
+  gDedName[j] = 0;
+  j = 0;
+  for (size_t i = 0; msg && msg[i] && j < sizeof(gDedMsg) - 1; i++) {
+    const uint8_t c = (uint8_t)msg[i];
+    if (c >= 0x20 && c < 0x7F) gDedMsg[j++] = (char)c;
+  }
+  while (j && (gDedMsg[j - 1] == ' ' || gDedMsg[j - 1] == '|')) j--;
+  gDedMsg[j] = 0;
+}
+
+void saveDedication() {
+  Preferences bp;
+  bp.begin("tamapoke", false);
+  bp.putString("ddn", gDedName);
+  bp.putString("ddm", gDedMsg);
+  bp.end();
+}
+
+// The title card. With a dedication the name sits above the logo and the message (up to three lines) below
+// the credit; without one it is the plain logo.
 void drawSplash() {
   gfx->fillScreen(RGB565_BLACK);
   fillPageBg(UI_BG_DAY);
-  drawLogo(CY);
-  uiText(UIF_TINY, CX, CY + LOGO_H / 2 + 24, "by Salchi", UI_TRACK_TEXT, 1);   // quiet credit
+  const bool hasName = gDedName[0] != 0;
+  const int cy = hasName ? CY - 24 : CY;
+  drawLogo(cy);
+  if (hasName) uiTextFit(UIF_BIG, CX, cy - LOGO_H / 2 - 28, gDedName, UI_INK, 1, 300);
+  const int cr = cy + LOGO_H / 2 + 26;
+  uiText(UIF_SMALL, CX, cr, "by Salchi", UI_INK, 1);   // the credit, one size up so it does not look thin
+  if (gDedMsg[0]) {
+    char buf[sizeof(gDedMsg)];
+    snprintf(buf, sizeof(buf), "%s", gDedMsg);
+    int row = 0;
+    for (char *p = buf; p && row < 3;) {
+      char *bar = strchr(p, '|');
+      if (bar) *bar = 0;
+      if (*p) uiTextFit(UIF_SMALL, CX, cr + 38 + row * 26, p, UI_INK, 1, 280);
+      row++;
+      p = bar ? bar + 1 : nullptr;
+    }
+  }
   gfx->flush();
 }
 
@@ -1049,6 +1098,7 @@ void setup() {
     gScreenOffSaver = bp.getUChar("sos", 1) ? 1 : 0;
     gScreenTimeout = bp.getUChar("sto", gScreenTimeout); if (gScreenTimeout >= STO_COUNT) gScreenTimeout = 0;
     gStandbyClock = bp.getUChar("sbc", gStandbyClock) ? 1 : 0;
+    { char dn[24] = "", dm[64] = ""; bp.getString("ddn", dn, sizeof(dn)); bp.getString("ddm", dm, sizeof(dm)); dedSet(dn, dm); }
     gSaverMode = bp.getUChar("bsm", BSM_AUTO); if (gSaverMode > BSM_ALWAYS) gSaverMode = BSM_AUTO;
     bp.end();
     if (gBright < 1 || gBright > 10) gBright = 7;
@@ -1099,7 +1149,8 @@ void setup() {
   // hold the splash for its full time even if setup() finished sooner
   if (!crashed) {
     uint32_t used = millis() - splashAt;
-    if (used < SPLASH_MS) delay(SPLASH_MS - used);
+    const uint32_t hold = (gDedName[0] || gDedMsg[0]) ? 3000 : SPLASH_MS;   // a dedication gets a second more to read
+    if (used < hold) delay(hold - used);
   }
 }
 
@@ -1799,6 +1850,16 @@ void handleSerial() {
     Serial.println(ok ? "IMPORT OK" : "IMPORT REJECTED");
     inN = 0;
     if (ok) { Serial.println("DONE"); delay(100); ESP.restart(); }
+  } else if (line == "DEDIC" || line == "DEDICOFF" || line.startsWith("DEDIC ")) {
+    // DEDIC <name><TAB><line1>|<line2>|<line3>   the dedication on the boot screen; bare DEDIC / DEDICOFF clears it
+    String arg = line.startsWith("DEDIC ") ? line.substring(6) : String("");
+    const int tab = arg.indexOf('\t');
+    String nm = tab < 0 ? arg : arg.substring(0, tab);
+    String ms = tab < 0 ? String("") : arg.substring(tab + 1);
+    dedSet(nm.c_str(), ms.c_str());
+    saveDedication();
+    Serial.printf("DEDIC %s\t%s\n", gDedName, gDedMsg);
+    Serial.println("DONE");
   } else if (line == "NAME" || line.startsWith("NAME ")) {
     // NAME <owner>   owner shown above TamaPoke on ABOUT; bare NAME clears it
     String arg = line.substring(4);

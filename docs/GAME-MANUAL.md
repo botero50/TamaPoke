@@ -511,6 +511,14 @@ In the shop, an outfit she does not own offers BUY, TRY ON and NO. TRY ON shows 
 Pokemon in a mirror wearing it together with what it already wears, with BUY and BACK.
 Trying changes nothing: not the outfit, not the coins, not the save.
 
+### A dedication on the start screen
+For a gift: the installer's step 5 sends a name (up to 20 characters) and a message (up to
+three lines of 20) to the board. The name shows above the TamaPoke title and the message
+below "by Salchi" for three seconds at every start; without one the title card is as before.
+Plain printable ASCII only (no accents or emoji). Serial: `DEDIC <name><TAB><line1>|<line2>|<line3>`,
+bare `DEDIC` or `DEDICOFF` clears it. It is kept across updates and is part of the **Save my
+pet** backup (keys `ddn`, `ddm`); a full erase-install removes it.
+
 ### Wi-Fi: the real time and the weather
 The board's RTC has no backup cell, so when the power runs out it wakes on the
 1 January seed. Set up Wi-Fi once from the web installer (the 📶 section) and the
@@ -983,7 +991,7 @@ It is not saved; a reboot goes back to the species' own biome.
 ## One a day
 
 Settings, GAME MODE. **Classic** is the game as always. With **One a day** a new Pokemon
-hatches by itself every morning at 8:00. It can evolve at 14:00 and again at 20:00 (tap it as
+hatches every morning at 8:00: first an egg, which hatches by itself after 10 minutes (or when you tap it three times). It can evolve at 14:00 and again at 20:00 (tap it as
 usual; anything not tapped happens before it leaves), and it levels up as the day goes. The next
 morning it goes to the box, whatever care it had, and the new one takes its place. Your team of six
 is not touched. It never runs away and there is no farewell button. If the device was off, only one

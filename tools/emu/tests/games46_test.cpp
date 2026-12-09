@@ -1077,6 +1077,42 @@ static void saverModeTests() {
   lastInteract = millis(); pumpMs(200);
 }
 
+// The dedication on the boot screen: what the board keeps, what it refuses, and that a backup carries it.
+static void dedicationTests() {
+  extern char gDedName[21], gDedMsg[63];
+  void dedSet(const char *, const char *); void saveDedication(); void drawSplash();
+  dedSet("MARIA", "Happy birthday!|Have fun");
+  ck(!strcmp(gDedName, "MARIA") && !strcmp(gDedMsg, "Happy birthday!|Have fun"), "a name and a two-line message are kept");
+  dedSet("  Ana  ", "line");
+  ck(!strcmp(gDedName, "  Ana"), "a name keeps its leading spaces only, the trailing ones go");
+  dedSet("A|B\xC3\xA9\x01Z", "caf\xC3\xA9 ok|x\ty");
+  ck(!strcmp(gDedName, "ABZ"), "the name loses | and anything that is not printable ASCII");
+  ck(!strcmp(gDedMsg, "caf ok|xy"), "so does the message, but it keeps the line bars");
+  dedSet("12345678901234567890123456789", "");
+  ck(strlen(gDedName) == 20, "a name is cut at 20 characters");
+  char longMsg[200]; memset(longMsg, 'm', sizeof(longMsg) - 1); longMsg[sizeof(longMsg) - 1] = 0;
+  dedSet("", longMsg);
+  ck(strlen(gDedMsg) == 62, "a message is cut at 62 characters");
+  dedSet("Z", "end|"); ck(!strcmp(gDedMsg, "end"), "a trailing line bar is dropped");
+  dedSet(nullptr, nullptr); ck(!gDedName[0] && !gDedMsg[0], "nothing set is nothing shown");
+
+  dedSet("BOB", "Enjoy!|Dad"); saveDedication();
+  { Preferences pr; pr.begin("tamapoke", true); char n[24] = "", m[64] = "";
+    pr.getString("ddn", n, sizeof(n)); pr.getString("ddm", m, sizeof(m));
+    ck(!strcmp(n, "BOB") && !strcmp(m, "Enjoy!|Dad"), "saved under ddn and ddm"); pr.end(); }
+  static uint8_t buf[8192];
+  size_t n = saveExport(buf, sizeof(buf));
+  dedSet("", ""); saveDedication();
+  ck(saveImport(buf, n), "a backup restores");
+  { Preferences pr; pr.begin("tamapoke", true); char nn[24] = "";
+    pr.getString("ddn", nn, sizeof(nn)); ck(!strcmp(nn, "BOB"), "and carries the dedication"); pr.end(); }
+  dedSet("", ""); saveDedication();
+  drawSplash();                                      // plain and with text: neither crashes
+  dedSet("MARIA", "a|b|c|d|e"); drawSplash();
+  ck(true, "the splash draws with and without a dedication");
+  dedSet("", ""); saveDedication();
+}
+
 int main() {
   mergeRules();
   ballRules();
@@ -1099,6 +1135,7 @@ int main() {
   moonRepro();
   idleWrapTest();
   standbyTests();
+  dedicationTests();
   stadiumTests();
   carePaceTests();
   songTests();

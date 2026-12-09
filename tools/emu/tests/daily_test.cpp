@@ -41,16 +41,41 @@ int main() {
   ck(pet.dailyStep(), "at 8:00 the next one comes");
   ck(pet.endedKind == CER_FAREWELL && pet.endedToBox && pet.endedMon.dex == 3 && pet.endedMon.level >= 72,
      "and this one is on its way to the box");
-  ck(!pet.isEgg() && pet.level() < 5 && pet.dailyEvos == 0, "the new one has already hatched");
+  ck(pet.isEgg() && pet.dailyEvos == 0, "the new one is an egg for now, so it can be seen");
   ck(!pet.dailyStep(), "nothing more until the box has taken it");
   pet.endedKind = CER_NONE; pet.endedToBox = false;
+  ck(eggHatchMin(true) == 10 && eggHatchMin(false) == 3, "an egg waits 10 minutes in One a day and 3 in Classic");
+  pet.update(9 * 60000UL);
+  ck(pet.isEgg(), "still an egg after 9 minutes");
+  pet.update(10 * 60000UL);
+  ck(!pet.isEgg() && pet.level() < 5 && pet.dailyEvos == 0, "it hatches by itself at 10 minutes");
+
+  // the ball is off while the egg waits: the minutes are counted when it comes back
+  pet.setClock(at(2, 8));
+  ck(pet.dailyStep() && pet.isEgg(), "the next morning brings an egg again");
+  pet.endedKind = CER_NONE; pet.endedToBox = false;
+  pet.dbgSetSeen(at(2, 8));
+  pet.syncClock(at(2, 8, 9));
+  ck(pet.isEgg(), "off for 9 minutes: still an egg");
+  pet.syncClock(at(2, 8, 12));
+  ck(!pet.isEgg(), "off for 12 minutes: it hatched while away");
+
+  // three taps open it at once
+  pet.setClock(at(3, 8));
+  ck(pet.dailyStep() && pet.isEgg(), "and another egg on day three");
+  pet.endedKind = CER_NONE; pet.endedToBox = false;
+  pet.eggTap(); pet.eggTap();
+  ck(pet.isEgg(), "two taps are not enough");
+  pet.eggTap();
+  ck(!pet.isEgg(), "the third tap hatches it");
 
   pet.dbgHatchAs(4, false);                       // nothing tapped, and the ball off for five days
   pet.setClock(at(6, 15));
   ck(pet.dailyStep() && pet.endedMon.dex == 6, "evolutions not tapped happen before it leaves");
   pet.endedKind = CER_NONE;
   ck(!pet.dailyStep(), "missed days bring only one");
-  ck(pet.canEvolveNow() || DEX_TBL[pet.speciesId].evolvesTo == 0, "and it can evolve right away that afternoon");
+  pet.update(20 * 60000UL);                       // the morning egg hatches by itself
+  ck(!pet.isEgg() && (pet.canEvolveNow() || DEX_TBL[pet.speciesId].evolvesTo == 0), "and once hatched it can evolve right away that afternoon");
 
   const int16_t now6 = pet.speciesId;
   pet.setClock(at(2, 12));
