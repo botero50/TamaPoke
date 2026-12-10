@@ -996,3 +996,8 @@ usual; anything not tapped happens before it leaves), and it levels up as the da
 morning it goes to the box, whatever care it had, and the new one takes its place. Your team of six
 is not touched. It never runs away and there is no farewell button. If the device was off, only one
 new Pokemon comes. It needs the clock to be set.
+
+### Battery percentage on the home screen (v1.64)
+The home screen shows the charge as a number next to the battery icon (for example 87 %), so you no longer need to open Settings.
+When the row is tight (a 12-hour clock with a temperature, on the round ball), it drops the % sign first, then the temperature's
+unit, and last the number, so nothing runs into the menu icon or the coin counter.

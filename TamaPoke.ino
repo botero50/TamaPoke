@@ -60,7 +60,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.14-funpack.82"
+#define FW_VERSION "3.14-funpack.83"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -9120,15 +9120,46 @@ void drawBattery() {
   int pc = batPercent();
   char tbuf[16];
   const char *ts = headerTimeText(tbuf, sizeof(tbuf));
-  const int GAP = 8, BW = 27;       // battery body 24 + 3 terminal
+  int GAP = 8, PCG = 5;
+  const int BW = 27;                // battery body 24 + 3 terminal
+  char pcs[8] = "";                 // the percentage, right of the icon
   int tw = ts ? uiTextWidth(UIF_SMALL, ts) : 0;
-  int total = tw + (ts && pc >= 0 ? GAP : 0) + (pc >= 0 ? BW : 0);
+  char tc[8] = "";                  // the temperature outside, left of the clock (the menu is on the right)
+  int deg = 0, tcw = 0;
+  const bool wx = weatherShown(millis()) != WX_NONE;
+  if (wx) {
+    deg = tempInUnit(weatherLast().tempC, gTempF != 0);
+    snprintf(tc, sizeof(tc), gTempF ? "%dF" : "%dC", deg);
+    tcw = uiTextWidth(UIF_SMALL, tc) + HEADER_TEMP_GAP;
+  }
+  // The row must fit between the left edge (the watch's coin pill, the round edge on the ball) and
+  // the menu icon. A tight row gives up the % sign first, then some spacing, and last the number
+  // itself: the icon alone is how it always was.
+#ifdef TP_WATCH_LAYOUT
+  const int ROW_L = 154, ROW_R = 358;
+#else
+  const int ROW_L = wx ? 126 : 134, ROW_R = 307;   // the row without a temperature sits higher, where the round edge is nearer
+#endif
+  int pcw = 0, total = 0;
+  for (int step = 0; step < 5; step++) {   // 3: the temperature loses its unit; 4: no number at all
+    GAP = step == 2 || step == 3 ? 6 : 8; PCG = step == 2 || step == 3 ? 3 : 5;
+    if (wx) {
+      snprintf(tc, sizeof(tc), step == 3 ? "%d" : gTempF ? "%dF" : "%dC", deg);
+      tcw = uiTextWidth(UIF_SMALL, tc) + HEADER_TEMP_GAP;
+    }
+    pcs[0] = 0;
+    if (pc >= 0 && step < 4) snprintf(pcs, sizeof(pcs), step ? "%d" : "%d%%", pc);
+    pcw = pcs[0] ? uiTextWidth(UIF_SMALL, pcs) : 0;
+    total = tw + (ts && pc >= 0 ? GAP : 0) + (pc >= 0 ? BW + (pcs[0] ? PCG + pcw : 0) : 0);
+    if (tcw + total <= ROW_R - ROW_L) break;
+  }
   if (!total) return;               // no clock and no battery
   int x0 = CX - total / 2;
-  char tc[8] = "";
-  if (weatherShown(millis()) != WX_NONE) {   // the temperature outside, left of the clock (the menu is on the right)
-    const int deg = tempInUnit(weatherLast().tempC, gTempF != 0);
-    snprintf(tc, sizeof(tc), gTempF ? "%dF" : "%dC", deg);
+  {
+    const int lo = ROW_L + tcw, hi = ROW_R - total;
+    if (lo <= hi) { if (x0 < lo) x0 = lo; if (x0 > hi) x0 = hi; }
+  }
+  if (wx) {
     int shift = headerShiftFor(x0, total, uiTextWidth(UIF_SMALL, tc));
     if (shift < 0) {                         // too wide for the round edge: the number alone
       snprintf(tc, sizeof(tc), "%d", deg);
@@ -9162,6 +9193,7 @@ void drawBattery() {
     int fw = (w - 4) * pc / 100;
     if (fw > 0) gfx->fillRect(x + 2, y + 2, fw, h - 4, col);
   }
+  if (pcs[0]) uiText(UIF_SMALL, x + BW + PCG, 19 + 14 + dy, pcs, inkColor(), 0);
 }
 
 // Edge hints for the two horizontal swipes off the main screen: right opens the
