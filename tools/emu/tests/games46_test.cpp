@@ -822,6 +822,26 @@ static void carePaceTests() {
   clockTap(233, 173);
   ck(gScreenOffSaver == 1, "and on again");
 
+  // the game mode page: one row steps Never (Classic), 1, 2, 3 days
+  pet.setGameMode(0); pet.setDailyCycle(1);
+  settingsPage = 7;                                  // SET_MODE
+  pumpMs(150);
+  ck(!pet.daily(), "the page starts on Classic (Never)");
+  clockTap(233, 108 + 30);
+  ck(pet.daily() && pet.dailyCycle == 1, "one tap: One a day, 1 day");
+  clockTap(233, 108 + 30);
+  ck(pet.daily() && pet.dailyCycle == 2, "then 2 days");
+  clockTap(233, 108 + 30);
+  ck(pet.daily() && pet.dailyCycle == 3, "then 3 days");
+  clockTap(233, 108 + 30);
+  ck(!pet.daily(), "and back to Classic");
+  clockTap(233, 108 + 30); clockTap(233, 108 + 30);
+  { Preferences pr; pr.begin("tamapoke", true); ck(pet.daily() && pet.dailyCycle == 2 && pr.getUChar("dlen", 9) == 2 && pr.getUChar("gmod", 9) == 1, "it is saved under gmod and dlen"); pr.end(); }
+  clockTap(233, 300);
+  ck(pet.dailyCycle == 2, "a tap outside the row changes nothing");
+  pet.setDailyCycle(1); pet.setGameMode(0);
+  settingsPage = 6;
+
   // the screen timeout row and the standby clock row
   extern uint8_t gScreenTimeout, gStandbyClock;
   gScreenTimeout = 0;

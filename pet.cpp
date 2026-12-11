@@ -55,7 +55,7 @@ void Pet::begin() {
   memset(dexReg, 0, sizeof(dexReg));
   memset(dexShinyReg, 0, sizeof(dexShinyReg));
   for (int i = 0; i < REGION_COUNT; i++) eggByRegion[i] = 0;
-  gameMode = 0; dailyDay = 0; dailyEvos = 0; lvlBonus = 0; endedToBox = false;
+  gameMode = 0; dailyCycle = 1; dailyDay = 0; dailyEvos = 0; lvlBonus = 0; endedToBox = false;
   if (!prefs.getBool("init", false)) {
     prefs.putBool("init", true);
     newEgg();
@@ -432,6 +432,17 @@ void Pet::setGameMode(uint8_t m) {
   save();
 }
 
+void Pet::setDailyCycle(uint8_t days) {
+  days = dailyCycleClamp(days);
+  if (days == dailyCycle) return;
+  dailyCycle = days;
+  // the one at home starts a fresh cycle today, so a change can never send it away on the spot
+  dailyDay = daily() && lastSeenEpoch ? dailyIndex(lastSeenEpoch) : 0;
+  dailyEvos = 0;
+  evoDeclinedLv = 0;
+  save();
+}
+
 bool Pet::dailyStep() {
   if (!daily() || !lastSeenEpoch || starterPick || ceremony != CER_NONE || endedKind != CER_NONE) return false;
   const uint32_t day = dailyIndex(lastSeenEpoch);
@@ -440,8 +451,8 @@ bool Pet::dailyStep() {
     save();
     return false;
   }
-  if (day == dailyDay) {
-    const uint16_t floor = dailyLevelFloor(dailySecs(lastSeenEpoch));
+  if (dailyInCycle(lastSeenEpoch, dailyDay, dailyCycle)) {
+    const uint16_t floor = dailyLevelFloor(dailyElapsed(lastSeenEpoch, dailyDay), dailyCycle);
     if (!isEgg() && !frozen && level() < floor) {
       lvlBonus += floor - level();
       checkLearnGates();
@@ -455,7 +466,7 @@ bool Pet::dailyStep() {
   if (!wasEgg) {
     // what was not tapped happens now, and it leaves having lived a whole day
     while (!frozen && dailyEvos < 2 && DEX_TBL[speciesId].evolvesTo) { changeForm(); dailyEvos++; }
-    const uint16_t full = dailyLevelFloor(86399);
+    const uint16_t full = dailyLevelFloor(dailyCycleSecs(dailyCycle) - 1, dailyCycle);
     if (!frozen && level() < full) { lvlBonus += full - level(); checkLearnGates(); checkMedals(); }
     lastEnd = CER_FAREWELL;
     ceremony = CER_FAREWELL;
@@ -1407,7 +1418,8 @@ bool Pet::canEvolveNow() const {
   const DexEntry &d = DEX_TBL[speciesId];
   if (d.evolvesTo == 0) return false;
   // one a day: by the clock alone, whatever the level or the needs
-  if (daily()) return lastSeenEpoch && dailyIndex(lastSeenEpoch) == dailyDay && dailyEvos < dailyEvosDue(lastSeenEpoch);
+  if (daily()) return lastSeenEpoch && dailyDay && dailyInCycle(lastSeenEpoch, dailyDay, dailyCycle) &&
+                      dailyEvos < dailyEvosDue(dailyElapsed(lastSeenEpoch, dailyDay), dailyCycle);
   // evoPen is the day owed for retiring the PREVIOUS creature early. It rides
   // on the same threshold careMistakes already moves, so there is one rule for
   // "this creature evolves later" rather than two that can disagree.
@@ -3613,6 +3625,7 @@ void Pet::save() {
   prefs.putBool("stpk", starterPick);
   prefs.putUChar("evop", evoPen);
   prefs.putUChar("gmod", gameMode);
+  prefs.putUChar("dlen", dailyCycle);
   prefs.putUInt("dday", dailyDay);
   prefs.putUChar("devo", dailyEvos);
   prefs.putUShort("lvlb", lvlBonus);
@@ -3842,6 +3855,7 @@ void Pet::load() {
   starterPick = prefs.getBool("stpk", false);
   evoPen = prefs.getUChar("evop", 0);
   gameMode = prefs.getUChar("gmod", 0) == 1 ? 1 : 0;
+  dailyCycle = dailyCycleClamp(prefs.getUChar("dlen", 1));
   dailyDay = prefs.getUInt("dday", 0);
   dailyEvos = prefs.getUChar("devo", 0);
   lvlBonus = prefs.getUShort("lvlb", 0);

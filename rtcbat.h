@@ -12,6 +12,8 @@ void pmuEnablePanel();           // turns on BLDO1 (OLED VDD 3.3V); call before 
 int batSmoothMv();                // the smoothed battery voltage in mV, 0 if unknown
 int batPercent();                // 0-100, -1 if no battery is connected
 bool batCharging();
+int batLogCount();               // BATLOG: one row a minute (raw mV, slow mV, charger state, USB, PMU gauge %, shown %)
+bool batLogGet(int i, uint16_t *mv, uint16_t *slow, uint8_t *chg, uint8_t *usb, uint8_t *gauge, uint8_t *shown);
 bool usbPresent();
 bool batShouldShutdown();        // on battery, the smoothed voltage has stayed under the cut-off (see batcurve.h)
 void batPowerOff();              // the PMU turns every rail off (save the pet first)

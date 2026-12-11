@@ -997,7 +997,22 @@ morning it goes to the box, whatever care it had, and the new one takes its plac
 is not touched. It never runs away and there is no farewell button. If the device was off, only one
 new Pokemon comes. It needs the clock to be set.
 
+**How long each one stays:** on the same page, with One a day on, the row *Changes every* picks
+**1, 2 or 3 days** (tap to cycle; saved under `dlen`). 1 day is the rhythm above. With 2 or 3 days the
+Pokemon stays that long, evolves at 14:00 on the first day and at 14:00 on the second, grows more slowly
+(so it ends at the same level) and goes to the box at the 8:00 after its last day. Changing the setting
+starts a fresh cycle for the one at home; it never sends it away on the spot.
+
 ### Battery percentage on the home screen (v1.64)
 The home screen shows the charge as a number next to the battery icon (for example 87 %), so you no longer need to open Settings.
+On the watch (v1.65) the time stays centred and the battery with its number sits to its right.
+
+### A steadier battery reading (v1.66)
+The percentage no longer comes from the power chip's own gauge, which jumped (100 to 26 on the charger, a fast drop and then a rise
+on battery). It is worked out from the battery voltage, cleaned of spikes and load dips, and the number moves slowly: at most one
+point every 15 seconds, and it only starts to fall after the voltage has stayed lower for a minute. While charging it never falls
+and shows 99 at most until the charger says the charge is done. For a few minutes after unplugging it is held, as the voltage
+settles. The value is kept across restarts. The serial command `BATLOG` prints a row a minute (voltage, charger state, the power chip's
+own gauge and the value shown) for the last 12 hours, and `python tools/battery_log.py file.txt` summarises it.
 When the row is tight (a 12-hour clock with a temperature, on the round ball), it drops the % sign first, then the temperature's
 unit, and last the number, so nothing runs into the menu icon or the coin counter.

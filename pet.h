@@ -1127,12 +1127,14 @@ public:
   // "One a day" (daily.h). dailyStep() is called by the screen when nothing is in the way: it keeps the
   // day's level up, and at 8:00 sends the companion to the box and hatches the next one (true then).
   uint8_t gameMode = 0;        // 0 classic, 1 one a day
-  uint32_t dailyDay = 0;       // the day the companion belongs to, 0 = not set
+  uint8_t dailyCycle = 1;      // a new Pokemon every 1, 2 or 3 days
+  uint32_t dailyDay = 0;       // the first day of the companion's cycle, 0 = not set
   uint8_t dailyEvos = 0;       // evolutions done today
   uint16_t lvlBonus = 0;       // levels on top of its age, from one-a-day mode
   bool endedToBox = false;     // endedMon goes to the box, not into the team
   bool daily() const { return gameMode == 1; }
   void setGameMode(uint8_t m);
+  void setDailyCycle(uint8_t days);  // 1..3; restarts the cycle of the one at home
   bool dailyStep();
   void eggTap();  // tap the egg: 3 taps and it hatches
   void newEgg();   // start over with a random starter

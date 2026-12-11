@@ -150,6 +150,8 @@ int g_emuBatPct = 87;   // tests set it
 int batPercent() { return g_emuBatPct; }
 int batSmoothMv() { return 3950; }
 bool batCharging() { return false; }
+int batLogCount() { return 0; }
+bool batLogGet(int, uint16_t *, uint16_t *, uint8_t *, uint8_t *, uint8_t *, uint8_t *) { return false; }
 bool g_emuUsb = false;   // tests set it: the standby clock and self-care need USB power
 bool usbPresent() { return g_emuUsb; }
 bool batShouldShutdown() { return false; }

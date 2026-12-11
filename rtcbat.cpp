@@ -1,6 +1,8 @@
 #include "rtcbat.h"
 #include "imu.h"     // i2cLock: the bus is shared with the IMU task
 #include "batcurve.h" // the LiPo curve and the power-off rule
+#include "batgauge.h" // the percentage that is shown: filtered voltage, speed-limited
+#include <Preferences.h>
 #include "pin_config.h"  // define XPOWERS_CHIP_AXP2101
 #include <Wire.h>
 #include <time.h>
@@ -11,6 +13,7 @@ static SensorPCF85063 rtc;
 static XPowersPMU pmu;
 static bool rtcOk = false;
 static bool pmuOk = false;
+static BatGauge batGauge;   // the percentage shown (see batgauge.h)
 
 bool rtcBegin() {
   rtcOk = rtc.begin(Wire, IIC_SDA, IIC_SCL);
@@ -50,6 +53,12 @@ bool batBegin() {
   pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
   if (!pmuOk) Serial.println("AXP2101 not detected");
   else pmu.setSysPowerDownVoltage(BAT_HW_CUTOFF_MV);   // the PMU cuts at 3.1 V as a backstop
+  if (pmuOk) {                                        // the value shown before the last reboot
+    Preferences bp;
+    bp.begin("tamapoke", true);
+    batGauge.restore(bp.getChar("bpc", -1));
+    bp.end();
+  }
   return pmuOk;
 }
 
@@ -71,7 +80,29 @@ void pmuEnablePanel() {
 static uint32_t powerCacheT = 0;
 static int cachedPct = -1;
 static bool cachedCharging = false, cachedUsb = true;
-static BatMonitor batMon;   // smoothed voltage, a percentage that only falls while discharging, and the power-off rule
+static BatMonitor batMon;   // the power-off rule (smoothed voltage, low for long enough)
+static int savedPct = -2;   // what is in flash under "bpc" (-2 = not read yet)
+static uint32_t savedAt = 0;
+
+// the shown value survives a reboot, written rarely (flash wear): when it moved 2 points, at most every 5 minutes
+static void saveGauge(bool force) {
+  const int v = batGauge.shown;
+  if (v < 0 || v == savedPct) return;
+  uint32_t now = millis();
+  if (!force && (now - savedAt < 300000UL || (savedPct >= 0 && abs(v - savedPct) < 2 && v != 100 && v != 0))) return;
+  Preferences bp;
+  if (!bp.begin("tamapoke", false)) return;
+  bp.putChar("bpc", (int8_t)v);
+  bp.end();
+  savedPct = v; savedAt = now ? now : 1;
+}
+
+// one sample a minute for BATLOG: the raw voltage, the slow one, the state, USB, the PMU's own gauge, what is shown
+struct BatLogRow { uint16_t mv, slow; uint8_t chg, usb, gauge, shown; };
+#define BATLOG_N 720
+static BatLogRow batLogRing[BATLOG_N];
+static uint16_t batLogHead = 0, batLogCnt = 0;
+static uint32_t batLogAt = 0;
 
 static void refreshPower() {
   uint32_t now = millis();
@@ -79,23 +110,42 @@ static void refreshPower() {
   powerCacheT = now ? now : 1;
   if (!pmuOk) { cachedPct = -1; cachedCharging = false; cachedUsb = true; return; }
   i2cLock();
-  cachedPct = pmu.isBatteryConnect() ? pmu.getBatteryPercent() : -1;
+  const bool conn = pmu.isBatteryConnect();
+  const int gaugePct = conn ? pmu.getBatteryPercent() : -1;   // the PMU's own gauge: logged, never shown
   cachedCharging = pmu.isCharging();
   cachedUsb = pmu.isVbusIn();
-  // On battery the percentage comes from the LiPo curve over a smoothed voltage; on USB or while
-  // charging the PMU's own gauge is used and the monitor starts over from it at the next unplug.
-  if (cachedUsb || cachedCharging || cachedPct < 0) {
-    batMon.reset();
-  } else {
-    batMon.seed(cachedPct);
-    int p = batMon.sample(pmu.getBattVoltage(), now);
-    if (p >= 0) cachedPct = p;
-  }
+  const int mv = conn ? pmu.getBattVoltage() : 0;
+  const xpowers_chg_status_t cs = pmu.getChargerStatus();
   i2cUnlock();
+  BatChg st = BG_DISCHARGE;
+  if (cachedUsb) {
+    st = cs == XPOWERS_AXP2101_CHG_DONE_STATE ? BG_DONE
+       : (cs == XPOWERS_AXP2101_CHG_STOP_STATE && !cachedCharging) ? BG_USB_IDLE : BG_CHARGING;
+  }
+  if (!conn) {
+    cachedPct = -1;
+    batMon.reset();
+    batGauge.reset();
+  } else {
+    // the shown percentage: our own filtered voltage on every power source
+    int p = batGauge.sample(mv, st, now);
+    cachedPct = p;
+    // the power-off rule only matters on battery
+    if (cachedUsb || cachedCharging) batMon.reset();
+    else batMon.sample(mv, now);
+    saveGauge(false);
+  }
+  if (!batLogAt || now - batLogAt >= 60000UL) {   // one row a minute
+    batLogAt = now ? now : 1;
+    BatLogRow &r = batLogRing[batLogHead];
+    r.mv = (uint16_t)mv; r.slow = (uint16_t)batGauge.slowMv; r.chg = (uint8_t)st; r.usb = cachedUsb ? 1 : 0;
+    r.gauge = (uint8_t)(gaugePct < 0 ? 255 : gaugePct); r.shown = (uint8_t)(batGauge.shown < 0 ? 255 : batGauge.shown);
+    batLogHead = (batLogHead + 1) % BATLOG_N; if (batLogCnt < BATLOG_N) batLogCnt++;
+  }
 }
 
 int batPercent() { refreshPower(); return cachedPct; }
-int batSmoothMv() { refreshPower(); return batMon.smoothMv; }
+int batSmoothMv() { refreshPower(); return batGauge.slowMv; }
 bool batCharging() { refreshPower(); return cachedCharging; }
 bool usbPresent() { refreshPower(); return cachedUsb; }
 
@@ -104,8 +154,17 @@ bool batShouldShutdown() {
   return pmuOk && !cachedUsb && !cachedCharging && batMon.shutdownNeeded(millis());
 }
 
+int batLogCount() { return batLogCnt; }
+bool batLogGet(int i, uint16_t *mv, uint16_t *slow, uint8_t *chg, uint8_t *usb, uint8_t *gauge, uint8_t *shown) {   // 0 = oldest
+  if (i < 0 || i >= batLogCnt) return false;
+  const BatLogRow &r = batLogRing[(batLogHead + BATLOG_N - batLogCnt + i) % BATLOG_N];
+  *mv = r.mv; *slow = r.slow; *chg = r.chg; *usb = r.usb; *gauge = r.gauge; *shown = r.shown;
+  return true;
+}
+
 void batPowerOff() {
   if (!pmuOk) return;
+  saveGauge(true);
   i2cLock();
   pmu.shutdown();
   i2cUnlock();

@@ -60,7 +60,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "3.14-funpack.83"
+#define FW_VERSION "3.14-funpack.86"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -1942,6 +1942,17 @@ void handleSerial() {
                     (unsigned long)(r[i].dropTenths % 10), (unsigned long)(th / 10), (unsigned long)(th % 10));
     }
     Serial.printf("POWER hours_left=%d\n", powerHoursLeft(r, batPercent()));
+    Serial.println("DONE");
+  } else if (line == "BATLOG") {
+    // one row a minute, oldest first: minutes ago, raw mV, slow mV, state (0 battery, 1 charging, 2 done, 3 USB idle),
+    // USB, the PMU's own gauge % (never shown), the % shown
+    const int n = batLogCount();
+    Serial.println("BATLOG min_ago,mv,slow_mv,state,usb,pmu_gauge,shown");
+    for (int i = 0; i < n; i++) {
+      uint16_t mv, sl; uint8_t chg, usb, g, sh;
+      if (batLogGet(i, &mv, &sl, &chg, &usb, &g, &sh))
+        Serial.printf("BATLOG %d,%u,%u,%u,%u,%d,%d\n", n - 1 - i, mv, sl, chg, usb, g == 255 ? -1 : g, sh == 255 ? -1 : sh);
+    }
     Serial.println("DONE");
   } else if (line == "STATS") {
     Serial.printf("spec=%d lv=%u food=%u joy=%u ene=%u hyg=%u miss=%u sd=%d mon=%d bat=%d usb=%d rtc=%u\n",
@@ -9136,11 +9147,11 @@ void drawBattery() {
   // the menu icon. A tight row gives up the % sign first, then some spacing, and last the number
   // itself: the icon alone is how it always was.
 #ifdef TP_WATCH_LAYOUT
-  const int ROW_L = 154, ROW_R = 358;
+  const int ROW_L = 154, ROW_R = 360;
 #else
   const int ROW_L = wx ? 126 : 134, ROW_R = 307;   // the row without a temperature sits higher, where the round edge is nearer
 #endif
-  int pcw = 0, total = 0;
+  int pcw = 0, total = 0, x0 = CX;
   for (int step = 0; step < 5; step++) {   // 3: the temperature loses its unit; 4: no number at all
     GAP = step == 2 || step == 3 ? 6 : 8; PCG = step == 2 || step == 3 ? 3 : 5;
     if (wx) {
@@ -9151,14 +9162,23 @@ void drawBattery() {
     if (pc >= 0 && step < 4) snprintf(pcs, sizeof(pcs), step ? "%d" : "%d%%", pc);
     pcw = pcs[0] ? uiTextWidth(UIF_SMALL, pcs) : 0;
     total = tw + (ts && pc >= 0 ? GAP : 0) + (pc >= 0 ? BW + (pcs[0] ? PCG + pcw : 0) : 0);
+#ifdef TP_WATCH_LAYOUT
+    // the watch: the time stays centred on the glass, the battery and its number hang to the right
+    x0 = CX - tw / 2;
+    if (x0 < ROW_L + tcw) x0 = ROW_L + tcw;
+    if (x0 + total <= ROW_R) break;
+#else
     if (tcw + total <= ROW_R - ROW_L) break;
+#endif
   }
   if (!total) return;               // no clock and no battery
-  int x0 = CX - total / 2;
+#ifndef TP_WATCH_LAYOUT
+  x0 = CX - total / 2;
   {
     const int lo = ROW_L + tcw, hi = ROW_R - total;
     if (lo <= hi) { if (x0 < lo) x0 = lo; if (x0 > hi) x0 = hi; }
   }
+#endif
   if (wx) {
     int shift = headerShiftFor(x0, total, uiTextWidth(UIF_SMALL, tc));
     if (shift < 0) {                         // too wide for the round edge: the number alone
@@ -14120,28 +14140,44 @@ static const char *screenTimeoutName(char *buf, size_t n) {
   return buf;
 }
 
-#define MODE_ROW_Y(i) (126 + (i) * 66)
+#define MODE_ROW_Y 108
+#define MODE_ROW_H 60
+// 0 = Classic (a Pokemon never changes by itself), 1..3 = One a day with that many days each
+static uint8_t modeChoice() { return pet.daily() ? pet.dailyCycle : 0; }
+static const char *modeChoiceName(char *b, size_t n, uint8_t c) {
+  if (c == 0) return T(S_NEVER);
+  if (c == 1) return T(S_MODE_DAY1);
+  snprintf(b, n, T(S_MODE_DAYS_FMT), (int)c);
+  return b;
+}
 void renderModePage() {
   settingsTitle(T(S_MODE_TITLE));
-  for (int i = 0; i < 2; i++) {
-    const bool on = pet.gameMode == i;
-    gfx->fillRoundRect(PAR_ROW_X, MODE_ROW_Y(i), PAR_ROW_W, 56, 14, on ? UI_BAR_OK : UI_WHITE);
-    gfx->drawRoundRect(PAR_ROW_X, MODE_ROW_Y(i), PAR_ROW_W, 56, 14, UI_INK);
-    uiTextFit(UIF_MID, CX, MODE_ROW_Y(i) + 37, T(i ? S_MODE_DAILY : S_MODE_CLASSIC), on ? UI_WHITE : UI_INK, 1, PAR_ROW_W - 24);
-  }
-  if (pet.daily()) {
-    uiTextFit(UIF_SMALL, CX, 280, T(S_MODE_HINT), UI_INK, 1, 320);
-    uiText(UIF_TINY, CX, 304, "8:00  -  14:00  -  20:00", UI_TRACK_TEXT, 1);
+  const uint8_t c = modeChoice();
+  char nb[24];
+  gfx->fillRoundRect(PAR_ROW_X, MODE_ROW_Y, PAR_ROW_W, MODE_ROW_H, 16, UI_WHITE);
+  gfx->drawRoundRect(PAR_ROW_X, MODE_ROW_Y, PAR_ROW_W, MODE_ROW_H, 16, UI_INK);
+  uiTextFit(UIF_SMALL, PAR_ROW_X + 16, MODE_ROW_Y + 38, T(S_MODE_EVERY), UI_INK, 0, 150);
+  uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, MODE_ROW_Y + 40, modeChoiceName(nb, sizeof(nb), c), c ? UI_BAR_OK : UI_TRACK_TEXT, 2);
+  if (c == 0) {
+    uiTextFit(UIF_SMALL, CX, 216, T(S_MODE_CLASSIC_DESC), UI_INK, 1, 320);
+    uiTextFit(UIF_TINY, CX, 244, T(S_MODE_CLASSIC_DESC2), UI_TRACK_TEXT, 1, 320);
+  } else {
+    char hb[64];
+    if (c == 1) snprintf(hb, sizeof(hb), "%s", T(S_MODE_HINT));
+    else snprintf(hb, sizeof(hb), T(S_MODE_HINT_FMT), (int)c);
+    uiTextFit(UIF_SMALL, CX, 216, hb, UI_INK, 1, 320);
+    uiTextFit(UIF_TINY, CX, 244, T(S_MODE_EGG), UI_TRACK_TEXT, 1, 320);
+    if (c == 1) uiText(UIF_TINY, CX, 268, "8:00  -  14:00  -  20:00", UI_TRACK_TEXT, 1);
+    else uiTextFit(UIF_TINY, CX, 268, T(S_MODE_EVOS_LONG), UI_TRACK_TEXT, 1, 320);
   }
 }
 
 void modePageTap(int16_t x, int16_t y) {
-  if (x < PAR_ROW_X || x > PAR_ROW_X + PAR_ROW_W) return;
-  for (int i = 0; i < 2; i++) {
-    if (y < MODE_ROW_Y(i) || y > MODE_ROW_Y(i) + 56 || pet.gameMode == i) continue;
-    pet.setGameMode((uint8_t)i);
-    sfxPlay(SFX_TAP);
-  }
+  if (x < PAR_ROW_X || x > PAR_ROW_X + PAR_ROW_W || y < MODE_ROW_Y || y > MODE_ROW_Y + MODE_ROW_H) return;
+  const uint8_t next = (uint8_t)((modeChoice() + 1) % (DAILY_CYCLE_MAX + 1));
+  if (next == 0) pet.setGameMode(0);
+  else { if (!pet.daily()) pet.setGameMode(1); pet.setDailyCycle(next); }
+  sfxPlay(SFX_TAP);
 }
 
 void renderCarePage() {
