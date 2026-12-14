@@ -182,7 +182,7 @@ int main(int argc, char **argv) {
   // 132 + 50 i, so +22 is mid-row.
   click(155, 167);                       // tile 0 == STRENGTH
   if (fpMenuCat != 1) { printf("FAIL: STRENGTH row did not open its games\n"); return 1; }
-  click(233, 154);
+  click(153, 159);
   if (!sackOpen) { printf("FAIL: STRENGTH list did not start the sack\n"); return 1; }
   printf("PASS: STRENGTH -> list -> the punching bag\n");
   sackOpen = false;
@@ -190,7 +190,7 @@ int main(int argc, char **argv) {
   click(tbx, tby);
   click(311, 167);                       // tile 1 == SPEED
   if (fpMenuCat != 2) { printf("FAIL: SPEED row did not open its games\n"); return 1; }
-  click(233, 154);
+  click(153, 159);
   if (!spdOpen) { printf("FAIL: SPEED list did not start the reaction test\n"); return 1; }
   printf("PASS: SPEED -> list -> the reaction test\n");
   spdOpen = false;
@@ -198,7 +198,7 @@ int main(int argc, char **argv) {
   click(tbx, tby);
   click(155, 247);                       // tile 2 == DEFENCE
   if (fpMenuCat != 3) { printf("FAIL: DEFENCE row did not open its games\n"); return 1; }
-  click(233, 154);
+  click(153, 159);
   if (!gameOpen) { printf("FAIL: DEFENCE list did not start the ball game\n"); return 1; }
   printf("PASS: DEFENCE -> list -> the ball game\n");
   gameOpen = false;
@@ -209,7 +209,7 @@ int main(int argc, char **argv) {
   click(tbx, tby);
   click(155, 327);                       // tile 4 == FUN
   if (fpMenuCat != 5) { printf("FAIL: FUN row did not open its games\n"); return 1; }
-  click(233, 154 + 50);                  // second entry: hide and seek
+  click(312, 159);                       // second tile: hide and seek
   if (!fpOpen || fpGame != MINI_HIDE) { printf("FAIL: FUN list did not start hide and seek\n"); return 1; }
   printf("PASS: FUN -> list -> hide and seek\n");
   fpOpen = false;
@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
     click(tbx, tby);
     click(311, 327);                     // tile 5 == ARCADE
     if (fpMenuCat != 6) { printf("FAIL: ARCADE tile did not open its list (%u)\n", fpMenuCat); return 1; }
-    click(233, 154 + 3 * 50);            // fourth row: PRIZES (Merge took the third)
+    click(153, 283);                     // fifth tile: PRIZES
     if (arcadeView != 1) { printf("FAIL: PRIZES did not open the prize counter\n"); return 1; }
     pet.tickets = Pet::prizePrice(PRIZE_CAP);
     click(233, 168);                     // the first prize: the arcade cap
@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
     if (pet.ownsHat(HAT_VISOR)) { printf("FAIL: a prize was won without tickets\n"); return 1; }
     click(20, 233);                      // outside: back to the Arcade list
     if (arcadeView || fpMenuCat != 6) { printf("FAIL: outside the counter did not go back to the list\n"); return 1; }
-    click(233, 154 + 4 * 50);            // fifth row: RECORDS
+    click(312, 283);                     // sixth tile: RECORDS
     if (arcadeView != 2 || boardPage != 0) { printf("FAIL: RECORDS did not open the board\n"); return 1; }
     pump(2);
     click(357, 376);                     // next page
@@ -546,7 +546,7 @@ int main(int argc, char **argv) {
     click(357, 376);                       // the category list's next page
     click(233, 138 + 2 * 56 + 25);         // page 2, row 2: category 6, SCENERY
     if (shopCat != 6) { printf("FAIL: SCENERY did not open (cat %d)\n", shopCat); return 1; }
-    click(233, 146 + 54 + 24);             // row 1: the beach
+    click(233, 146 + 2 * 54 + 24);         // row 2: the beach (the Default background and the meadow come first)
     click(163, 307);                       // BUY
     if (!pet.ownsScenery(1)) { printf("FAIL: the beach was not bought\n"); return 1; }
     click(20, 233); click(20, 233);
@@ -940,7 +940,7 @@ int main(int argc, char **argv) {
   // ---- moves card page -> picker -> slot actually changes, with no duplicates
   cardPage = 2;
   uint8_t before = pet.moves[1];
-  click(233, 154);                       // slot 1 == MOVE_ROW_Y(1)
+  click(153, 159);                       // slot 1 == MOVE_ROW_Y(1)
   if (!movePickOpen) { printf("FAIL: tapping a move slot did not open the picker\n"); return 1; }
   printf("PASS: tapping a move slot opens the picker\n");
 

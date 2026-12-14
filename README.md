@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://botero50.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v3.14--funpack.86-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v3.14--funpack.87-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-8-FFCB05)
 [![Stars](https://img.shields.io/github/stars/botero50/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/botero50/TamaPoke/stargazers)
@@ -76,7 +76,10 @@ On the [installer page](https://botero50.github.io/TamaPoke/web/), press **💾 
 
 Built on crenberries428's 3.14, all in 8 languages:
 
-- **28 minigames** in six categories: Strength, Speed, Defence, Brain, Fun and Arcade.
+- **37 minigames** in six categories: Strength, Speed, Defence, Brain, Fun and Arcade. They get harder as the score climbs.
+- **Every Pokemon arrives in its own habitat** (the free "Default background", 36 painted places: savanna, sea, deep sea, river, lake, sky, cave, volcano, snow and more), plus 10 painted spooky sceneries in the shop. Load "Backgrounds" on the SD card from the web installer.
+- **They just grow up**: no evolve button, a Pokemon evolves by itself when its time comes. A new game starts in One a day, a new egg every day (Settings can change it).
+- **Regions**: Settings has a switch per region, to choose which ones eggs, trips and visitors come from.
 - **Care with real moods**: food (buy a meal right from the food menu), three levels of clean (a quick shower, a sponge game, a bubble bath), **a broom for the poop**, brushing teeth, medicine, colds, stomachaches, boredom and wishes.
 - **Restful nights**: asleep, its needs hold, so nobody wakes up to a starving pet.
 - **6 daily missions** from 36 kinds, always ones you can do today, and **12 weekly story quests**. Coins for a **shop** with food, toys, 20 hats and outfits, and a **try-on mirror**.
@@ -109,7 +112,7 @@ hardware draws.
 |---|---|---|
 | <img src="docs/funpack/screens/bath.png" width="240"> | <img src="docs/funpack/screens/missions.png" width="240"> | <img src="docs/funpack/screens/quest.png" width="240"> |
 
-| 28 games in six categories | The Nursery | Try outfits on in the mirror |
+| 37 games in six categories | The Nursery | Try outfits on in the mirror |
 |---|---|---|
 | <img src="docs/funpack/screens/games.png" width="240"> | <img src="docs/funpack/screens/nursery.png" width="240"> | <img src="docs/funpack/screens/mirror.png" width="240"> |
 

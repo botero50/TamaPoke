@@ -542,3 +542,46 @@ const uint16_t *SceneryBg::get(uint8_t r, uint8_t v) {
   variant = (int8_t)v;
   return px;
 }
+
+bool PaintedScene::load(uint8_t k, bool atNight) {
+  const bool hab = k >= 10;                         // HABITAT_FIRST (habitats.h)
+  if (!hab) atNight = false;                         // the Terror sceneries are night already
+  if (id == (int8_t)k && night == atNight) return true;
+  if (missing == (int8_t)k) return false;          // looked already: not on the card
+  unload();
+  auto fail = [&](File *f) { if (f) f->close(); unload(); missing = (int8_t)k; return false; };
+  if (!sdReady) { missing = (int8_t)k; return false; }
+  char path[28];
+  if (hab) snprintf(path, sizeof(path), "/mons/hab%02u.bin", (unsigned)(k - 10));
+  else snprintf(path, sizeof(path), "/mons/scn%02u.bin", (unsigned)k);
+  File f = SD_MMC.open(path, FILE_READ);
+  if (!f) return fail(nullptr);
+  uint8_t hd[10];
+  if (f.read(hd, 10) != 10 || memcmp(hd, "TSCN", 4)) return fail(&f);
+  uint16_t ww = hd[4] | (hd[5] << 8), hh = hd[6] | (hd[7] << 8), nr = hd[8] | (hd[9] << 8);
+  if (!ww || !hh || ww > 480 || hh > 520 || nr > 4000) return fail(&f);
+  px = (uint16_t *)ps_malloc((size_t)ww * hh * 2);
+  runs = nr ? (SceneRun *)ps_malloc((size_t)nr * sizeof(SceneRun)) : nullptr;
+  if (!px || (nr && !runs)) return fail(&f);
+  size_t rb = (size_t)nr * sizeof(SceneRun), pb = (size_t)ww * hh * 2;
+  if ((rb && (size_t)f.read((uint8_t *)runs, rb) != rb) || (size_t)f.read((uint8_t *)px, pb) != pb) return fail(&f);
+  f.close();
+  if (atNight) {                                     // the daylight picture, dimmed toward a night blue once
+    for (size_t i = 0; i < (size_t)ww * hh; i++) {
+      const uint16_t c = px[i];
+      const uint16_t r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+      px[i] = (uint16_t)(((r * 2 / 5 + 1) << 11) | ((g * 2 / 5 + 3) << 5) | (b / 2 + 6));
+    }
+  }
+  w = ww; h = hh; nRuns = nr; id = (int8_t)k; missing = -1; night = atNight;
+  return true;
+}
+
+void PaintedScene::unload() {
+  if (px) free(px);
+  if (runs) free(runs);
+  px = nullptr; runs = nullptr; w = h = nRuns = 0;
+  id = -1;
+}
+
+void PaintedScene::forget() { missing = -1; }   // a pack was just sent: look on the card again

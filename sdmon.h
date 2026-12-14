@@ -20,6 +20,23 @@ struct SdMon {
   void unload();
 };
 
+// A painted picture for the main screen, on the card: the ten spooky sceneries
+// (/mons/scnNN.bin) and the habitats of the Default background (/mons/habNN.bin,
+// habitats.h). "TSCN", u16 w, u16 h, u16 runs, runs x { u16 y, u16 x, u16 n, u8 group,
+// u8 0 } (pixels that are lamps, so they can flicker), then w*h RGB565 pixels.
+struct SceneRun { uint16_t y, x, n; uint8_t group, pad; };
+struct PaintedScene {
+  int8_t id = -1;            // which one is loaded; -1 none
+  int8_t missing = -1;       // looked for this one and it was not on the card
+  bool night = false;        // a habitat loaded dimmed for the night
+  uint16_t w = 0, h = 0, nRuns = 0;
+  uint16_t *px = nullptr;    // PSRAM
+  SceneRun *runs = nullptr;
+  bool load(uint8_t k, bool atNight = false);   // k < 10: a spooky scenery, else habitat k - 10
+  void unload();
+  void forget();             // new files may have arrived: look again
+};
+
 // actions of the PMD sprites (TPK2 format)
 enum : uint8_t {
   PMD_IDLE = 0, PMD_WALKL, PMD_WALKR, PMD_SLEEP, PMD_EAT, PMD_HURT,

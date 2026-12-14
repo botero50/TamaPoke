@@ -43,7 +43,14 @@ size_t saveExport(uint8_t *out, size_t cap);
 // half-applied restore over a good save would be worse than no backup at all.
 // Returns false and changes nothing if the blob is not ours, is the wrong
 // version, or fails its checksum. The caller must reload afterwards.
-bool saveImport(const uint8_t *in, size_t n);
+//
+// noSpace (optional) comes back true when the save area is too full to take the
+// backup: a full area refuses writes without any error of its own. Checked before
+// anything is written; room is how many NVS entries are free (-1: no check).
+bool saveImport(const uint8_t *in, size_t n, bool *noSpace = nullptr, int32_t room = -1);
+
+// How many NVS entries writing this blob takes, roughly (on the safe side).
+uint16_t saveImportEntries(const uint8_t *in, size_t n);
 
 // Roughly what saveExport needs, for sizing a buffer.
 size_t saveExportSize();

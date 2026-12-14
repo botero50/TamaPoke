@@ -35,6 +35,11 @@ inline void sweepTimer(uint32_t &t, uint32_t now) { if (t && (int32_t)(t - now) 
 #ifndef CARE_PACE_DEFAULT
 #define CARE_PACE_DEFAULT 1
 #endif
+// The mode a NEW game starts in: 1 = One a day. The emulator tests build with
+// -DGAME_MODE_DEFAULT=0 (the classic life they were written against).
+#ifndef GAME_MODE_DEFAULT
+#define GAME_MODE_DEFAULT 1
+#endif
 #define MAX_LEVEL 100              // reached at 4d 3h; see level()
 #define EAT_ANIM_MS 2500UL
 #define HEART_MS 1500UL
@@ -97,6 +102,16 @@ enum MiniGameId : uint8_t {
   MINI_BRICK,    // phase 46: brick bash
   MINI_ROLL,     // phase 46: tilt the marble
   MINI_RUN,      // phase 46: the hidden Eevee run
+  // nine more (Tamanimals 1.11.0)
+  MINI_SLED,     // sled run: tilt to dodge
+  MINI_FALLS,    // waterfall: hold inside the band
+  MINI_RUNNER,   // run round the little planet, jump
+  MINI_PEEK,     // peekaboo: the side it peeks from
+  MINI_SONG,     // copy the rhythm
+  MINI_KEEPY,    // keep the ball up
+  MINI_CLEAN,    // rub the mud off
+  MINI_SHIELD,   // turn the shield, block the acorns
+  MINI_GEARS,    // shift in the green, beat the rival kart
   MINI_COUNT
 };
 #define MINI_NO_STAT (-1)
@@ -219,8 +234,14 @@ enum PrizeResult : uint8_t { PRZ_OK = 0, PRZ_NO_TICKETS, PRZ_OWNED, PRZ_FULL };
 enum CapsuleResult : uint8_t { CAP_NO_COINS = 0, CAP_LIMIT, CAP_HAT, CAP_DECOR, CAP_FOOD, CAP_SOAP, CAP_SEED, CAP_COINS };
 // Scenery: the main screen's backdrop. The creature's own biome is free; the
 // others are bought once and picked from the bag. A bit per biome (0..6).
-#define SCENERY_COUNT 8
+#define SCENERY_COUNT 18
 #define SCENERY_ROOM 7           // not a biome: the creature's own room, always owned
+// 8..17: the painted spooky sceneries (/mons/scnNN.bin), bought like the others
+#define SCENERY_PAINTED 8
+#define SCENERY_PAINTED_COUNT 10
+// Not a stored pick: the shop's "Default background" row, which is sceneryPick -1 (each
+// creature's own habitat, habitats.h). Free, always owned, what every save starts with.
+#define SCENERY_DEFAULT 31
 // The room's furniture: wall pieces hang in two spots, floor pieces stand in two
 // spots at the back, the rug lies under the creature, wallpapers recolour the wall.
 // Append at the END: a bit each in NVS.
@@ -448,6 +469,9 @@ static_assert(REGION_COUNT <= 16, "gRegionArt needs a bit per region");
 // Is this region playable? REGION_ALL is available while ANY real region is --
 // it is the mixed pool and must not vanish because one pack is missing.
 bool regionAvailable(uint8_t r);
+extern uint16_t gRegionOff;          // the regions switched off, a bit each (NVS "roff")
+bool regionHasPack(uint8_t r);       // its pack is on the card, switched on or not
+void setRegionOn(uint8_t r, bool on);
 
 // Which region a dex number belongs to, or REGION_ALL if somehow none. The
 // regions tile the dex exactly once (dexdata_test pins that), so this is a
@@ -698,10 +722,10 @@ public:
   uint16_t capWhat = 0;         // what the last capsule gave: the item id, or the coins
   CapsuleResult spinCapsule(bool paid = true);   // paid=false: a prize spin, no coins and no daily limit
   uint8_t capsulesLeft() const { return capDay == today() ? (capSpins < CAPSULES_PER_DAY ? CAPSULES_PER_DAY - capSpins : 0) : CAPSULES_PER_DAY; }
-  uint8_t sceneryOwned = 0;     // bit per biome
+  uint32_t sceneryOwned = 0;    // bit per scenery
   int8_t sceneryPick = -1;      // the backdrop chosen, -1 = the creature's own
   static uint16_t sceneryPrice(uint8_t b);
-  bool ownsScenery(uint8_t b) const { return b == SCENERY_ROOM || (b < SCENERY_COUNT && (sceneryOwned & (1 << b))); }
+  bool ownsScenery(uint8_t b) const { return b == SCENERY_ROOM || (b < SCENERY_COUNT && (sceneryOwned & (1UL << b))); }
   // the room (phase 13)
   uint16_t furnOwned = 0;       // bit per FurnId
   int8_t furnWallL = -1, furnWallR = -1, furnBackL = -1, furnBackR = -1;
@@ -1185,9 +1209,7 @@ public:
   bool inTotalNeglect() const { return !fullness && !joy && !energy && !hygiene; }
   bool canRunawayNow() const;   // total neglect for 1h: ready to run away (sad button)
   // the user decides in a dialog; "keep/stay together" postpones and re-offers later
-  bool wantEvolveButton() const { return canEvolveNow() && level() > evoDeclinedLv; }
   bool wantFarewellButton() const { return canFarewellNow() && ageMinutes >= farDeclinedAge; }
-  void declineEvolve() { evoDeclinedLv = level(); }              // re-offers on level up
   void declineFarewell() { farDeclinedAge = ageMinutes + 1440; } // re-offers within 1 day
   // first game: the player picks a starter (Bulbasaur/Charmander/Squirtle)
   bool awaitingStarter() const { return starterPick; }
@@ -1376,7 +1398,6 @@ private:
   uint32_t savesDone = 0;
   uint8_t needBeeps = 0;
   uint32_t needBeepMs = 0;
-  uint8_t evoDeclinedLv = 0;    // "keep form": do not offer evolution until the next level up
   uint32_t farDeclinedAge = 0;  // "stay together": do not offer farewell until this age
   bool starterPick = false;     // first game: waiting for the player to pick a starter
   uint8_t evoPen = 0;           // levels added to this creature's evolution gate

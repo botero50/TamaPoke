@@ -59,7 +59,7 @@ const SaveField SAVE_FIELDS[] = {
   { "pkday", SK_U32 },  { "pkfnd", SK_U8 },   { "ctday", SK_U32 },
   { "seed", SK_U8 },    { "plant", SK_U32 },  { "gift", SK_U32 },
   // capsules, scenery, trophies, teeth, study, quiz, parent limits
-  { "capd", SK_U32 },   { "capn", SK_U8 },    { "scnO", SK_U8 },    { "scnP", SK_I8 },
+  { "capd", SK_U32 },   { "capn", SK_U8 },    { "scnO", SK_U8 },    { "scnX", SK_U32 },   { "roff", SK_U16 },    { "scnP", SK_I8 },
   { "tly", SK_BYTES },  { "cnern", SK_U32 },  { "trph", SK_U16 },   { "trphX", SK_U16 },
   { "tthd", SK_U32 },   { "tthn", SK_U8 },    { "stdd", SK_U32 },   { "stdn", SK_U8 },
   { "qzhi", SK_U8 },    { "pbed", SK_U8 },    { "pgam", SK_U8 },    { "gmtd", SK_U8 },
@@ -157,25 +157,25 @@ static int readField(Preferences &p, const SaveField &f, uint8_t *val) {
   return -1;
 }
 
-static void writeField(Preferences &p, const SaveField &f,
+static bool writeField(Preferences &p, const SaveField &f,
                        const uint8_t *val, uint16_t n) {
   switch (f.kind) {
-    case SK_U8:   if (n == 1) p.putUChar(f.key, val[0]); break;
-    case SK_I8:   if (n == 1) p.putChar(f.key, (int8_t)val[0]); break;
-    case SK_BOOL: if (n == 1) p.putBool(f.key, val[0] != 0); break;
-    case SK_U16:  if (n == 2) { uint16_t v; memcpy(&v, val, 2); p.putUShort(f.key, v); } break;
-    case SK_I16:  if (n == 2) { int16_t v; memcpy(&v, val, 2); p.putShort(f.key, v); } break;
-    case SK_U32:  if (n == 4) { uint32_t v; memcpy(&v, val, 4); p.putUInt(f.key, v); } break;
-    case SK_BYTES: if (n) p.putBytes(f.key, val, n); break;
+    case SK_U8:   return n != 1 || p.putUChar(f.key, val[0]);
+    case SK_I8:   return n != 1 || p.putChar(f.key, (int8_t)val[0]);
+    case SK_BOOL: return n != 1 || p.putBool(f.key, val[0] != 0);
+    case SK_U16:  if (n == 2) { uint16_t v; memcpy(&v, val, 2); return p.putUShort(f.key, v); } return true;
+    case SK_I16:  if (n == 2) { int16_t v; memcpy(&v, val, 2); return p.putShort(f.key, v); } return true;
+    case SK_U32:  if (n == 4) { uint32_t v; memcpy(&v, val, 4); return p.putUInt(f.key, v); } return true;
+    case SK_BYTES: return !n || p.putBytes(f.key, val, n);
     case SK_STR: {
       char tmp[64] = {0};
-      if (n >= sizeof(tmp)) return;
+      if (n >= sizeof(tmp)) return true;
       memcpy(tmp, val, n);
       tmp[n] = 0;
-      p.putString(f.key, tmp);
-      break;
+      return p.putString(f.key, tmp) || !tmp[0];   // an empty string writes 0 bytes
     }
   }
+  return true;
 }
 
 size_t saveExportSize() {
@@ -286,8 +286,34 @@ static const uint8_t *blobFind(const uint8_t *in, size_t n, const char *key, uin
   return nullptr;
 }
 
-bool saveImport(const uint8_t *in, size_t n) {
+// NVS keeps entries of 32 bytes: one for a number, and a header plus the data for
+// a string or a blob.
+uint16_t saveImportEntries(const uint8_t *in, size_t n) {
+  uint32_t need = 8;                       // the cut flag and a little slack
+  size_t at = SAVE_HDR;
+  while (at + 4 <= n - 2) {
+    uint8_t klen = in[at];
+    size_t vat = at + 1 + klen;
+    uint8_t kind = in[vat];
+    uint16_t vlen = (uint16_t)in[vat + 1] | ((uint16_t)in[vat + 2] << 8);
+    char key[16] = {0};
+    memcpy(key, in + at + 1, klen < 15 ? klen : 15);
+    if (!isBoxKey(key))
+      need += (kind == SK_BYTES || kind == SK_STR) ? 2 + (vlen + 31) / 32 : 1;
+    at = vat + 3 + vlen;
+  }
+  return need > 0xFFFF ? 0xFFFF : (uint16_t)need;
+}
+
+bool saveImport(const uint8_t *in, size_t n, bool *noSpace, int32_t room) {
+  if (noSpace) *noSpace = false;
   if (!blobValid(in, n)) return false;
+  // Room first: what a full area drops, it drops without a word. Keys being
+  // replaced free their old entries only after the new ones are written.
+  if (room >= 0 && saveImportEntries(in, n) > room) {
+    if (noSpace) *noSpace = true;
+    return false;
+  }
 
   // PASS TWO: it parses, so commit. The flag goes up first and comes down last:
   // a cut anywhere in here is seen at the next boot and the restore runs again.
@@ -305,6 +331,7 @@ bool saveImport(const uint8_t *in, size_t n) {
   } else {
     boxStoreClear();
   }
+  uint16_t failed = 0;
   size_t at = SAVE_HDR;
   while (at + 4 <= n - 2) {
     uint8_t klen = in[at];
@@ -314,7 +341,7 @@ bool saveImport(const uint8_t *in, size_t n) {
     uint8_t kind = in[vat];
     uint16_t vlen = (uint16_t)in[vat + 1] | ((uint16_t)in[vat + 2] << 8);
     const SaveField *f = fieldFor(key, kind);
-    if (f && !isLocalKey(key) && !isBoxKey(key)) writeField(p, *f, in + vat + 3, vlen);
+    if (f && !isLocalKey(key) && !isBoxKey(key) && !writeField(p, *f, in + vat + 3, vlen)) failed++;
     at = vat + 3 + vlen;
   }
   // Keys the backup does not contain must not survive from whatever save happened
@@ -327,7 +354,8 @@ bool saveImport(const uint8_t *in, size_t n) {
   }
   p.putBool(SAVE_CUT_KEY, false);
   p.end();
-  return true;
+  if (failed && noSpace) *noSpace = true;
+  return !failed;
 }
 
 // ---------- surviving a power cut ----------

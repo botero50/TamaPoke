@@ -252,7 +252,7 @@ static void fresh(Pet &p) {
 }
 
 static void petTests() {
-  ck(MINI_COUNT == 24 && MINI_MERGE == 20 && MINI_RUN == 23, "twenty-four games, the four new ones at the end");
+  ck(MINI_COUNT == 33 && MINI_MERGE == 20 && MINI_RUN == 23 && MINI_SLED == 24, "thirty-three games, new ones added at the end");
   ck(Pet::miniGameStat(MINI_BRICK) == MINI_STAT_DEF && Pet::miniGameStat(MINI_ROLL) == MINI_STAT_ATK, "Brick Bash trains defence and Marble Roll strength");
   ck(Pet::miniGameStat(MINI_MERGE) == MINI_NO_STAT && Pet::miniGameStat(MINI_RUN) == MINI_NO_STAT, "Merge and the Eevee run are for joy and tickets");
   ck(Pet::badgeTier(MINI_MERGE, 39) == 0 && Pet::badgeTier(MINI_MERGE, 40) == 1 && Pet::badgeTier(MINI_MERGE, 80) == 2 && Pet::badgeTier(MINI_MERGE, 120) == 3, "Merge badges at 40, 80 and 120");
@@ -330,6 +330,7 @@ static void readyPet() {
   pet.poops = 0;
   while (pet.hasLearnOffer()) pet.declineLearn();
   pet.setClock(D0);
+  pet.careMistakes = 250;   // the clock jumps below: keep it from growing up by itself mid check
   pet.hpPct = 100;
   fpOpen = false; battleOpen = false; trainOpen = false; fpMenuCat = 0;
 }
@@ -340,7 +341,7 @@ static void gameTests() {
   auto listed = [](uint8_t cat, int16_t want) {
     fpMenuCat = cat;
     bool found = false;
-    for (int y = 80; y < 392; y += 4) if (funMenuHit(233, y) == want) found = true;
+    for (int y = 80; y < 392; y += 4) for (int x = 90; x < 380; x += 20) if (funMenuHit(x, y) == want) found = true;
     fpMenuCat = 0;
     return found;
   };
@@ -354,7 +355,7 @@ static void gameTests() {
   pet.secretRun = 0;
 
   // the About page: five taps on the version
-  clockOpen = true; settingsPage = 8;   /* SET_ABOUT */
+  clockOpen = true; settingsPage = 9;   /* SET_ABOUT */
   for (int i = 0; i < 4; i++) clockTap(233, 256);
   ck(pet.secretRun == 0, "four taps on the version do nothing");
   clockTap(233, 256);
@@ -1049,6 +1050,7 @@ static void petSoundTests() {
   ck(g_emuCryCount == cries && g_emuSfxCount > sfx && g_emuLastSfx == SFX_HEART, "a Hoenn companion's first pet plays the heart sound, not silence");
   pet.dbgHatchAs(25, false);
   while (pet.hasLearnOffer()) pet.declineLearn();
+  pet.careMistakes = 250;
   cries = g_emuCryCount;
   click(233, 250);
   ck(g_emuCryCount == cries + 1 && g_emuLastCry == 25, "a Pikachu still cries");
@@ -1059,6 +1061,7 @@ static void fruitBagTests() {
   extern bool bagOpen; extern int8_t bagCat; extern uint8_t bagPage; extern uint32_t fpToastUntil;
   pet.dbgHatchAs(25, false);
   while (pet.hasLearnOffer()) pet.declineLearn();
+  pet.careMistakes = 250;
   pet.sleeping = false; pet.ceremony = CER_NONE;
   pet.seedCount = 1; pet.fruitCount[0] = 2; pet.fruitCount[1] = 0; pet.fruitCount[2] = 1; pet.trAtk = 10; pet.trSpe = 0;
   bagOpen = true; bagCat = 5; bagPage = 0; pumpMs(100);

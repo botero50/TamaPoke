@@ -58,6 +58,8 @@ void Pet::begin() {
   gameMode = 0; dailyCycle = 1; dailyDay = 0; dailyEvos = 0; lvlBonus = 0; endedToBox = false;
   if (!prefs.getBool("init", false)) {
     prefs.putBool("init", true);
+    gameMode = GAME_MODE_DEFAULT;        // a new game starts in One a day, every day;
+    prefs.putUChar("gmod", gameMode);    // a save that already chose keeps its choice
     newEgg();
   } else {
     load();
@@ -428,7 +430,6 @@ void Pet::setGameMode(uint8_t m) {
   // the one at home counts as today's: it stays until the next 8:00
   dailyDay = daily() && lastSeenEpoch ? dailyIndex(lastSeenEpoch) : 0;
   dailyEvos = 0;
-  evoDeclinedLv = 0;
   save();
 }
 
@@ -439,7 +440,6 @@ void Pet::setDailyCycle(uint8_t days) {
   // the one at home starts a fresh cycle today, so a change can never send it away on the spot
   dailyDay = daily() && lastSeenEpoch ? dailyIndex(lastSeenEpoch) : 0;
   dailyEvos = 0;
-  evoDeclinedLv = 0;
   save();
 }
 
@@ -478,7 +478,6 @@ bool Pet::dailyStep() {
   }
   dailyDay = day;
   dailyEvos = 0;
-  evoDeclinedLv = 0;
   evolveUntil = 0;
   // The morning egg waits (eggHatchMin: 10 minutes, or three taps) so the owner sees it; an egg that was
   // already waiting on a new morning hatches now, so none is ever stuck over a day.
@@ -583,14 +582,30 @@ uint8_t Pet::eggRarity() const {
 
 uint16_t gRegionArt = 0xFFFF;   // everything, until the SD narrows it
 
+uint16_t gRegionOff = 0;        // regions the player switched off in Settings (a bit each)
+
+// The regions in play: their pack is on the card and the player has not switched them off. Switching
+// off every region with a pack would leave nothing to hatch, so then the switches are ignored.
+static uint16_t regionsInPlay() {
+  const uint16_t art = gRegionArt & (uint16_t)(((1u << REGION_COUNT) - 1) & ~(1u << REGION_ALL));
+  const uint16_t on = art & (uint16_t)~gRegionOff;
+  return on ? on : art;
+}
+
 bool regionAvailable(uint8_t r) {
   if (r >= REGION_COUNT) return false;
-  if (r == REGION_ALL) {                       // the mixed pool: any pack will do
-    for (uint8_t i = 0; i < REGION_COUNT; i++)
-      if (i != REGION_ALL && (gRegionArt & (uint16_t)(1u << i))) return true;
-    return false;
-  }
-  return (gRegionArt & (uint16_t)(1u << r)) != 0;
+  if (r == REGION_ALL) return regionsInPlay() != 0;   // the mixed pool: any region will do
+  return (regionsInPlay() & (uint16_t)(1u << r)) != 0;
+}
+
+bool regionHasPack(uint8_t r) { return r < REGION_COUNT && r != REGION_ALL && (gRegionArt & (uint16_t)(1u << r)); }
+
+void setRegionOn(uint8_t r, bool on) {
+  if (r >= REGION_COUNT || r == REGION_ALL) return;
+  if (on) gRegionOff &= (uint16_t)~(1u << r);
+  else gRegionOff |= (uint16_t)(1u << r);
+  Preferences p;
+  if (p.begin("tamapoke", false)) { p.putUShort("roff", gRegionOff); p.end(); }
 }
 
 uint8_t regionOfDex(int16_t d) {
@@ -1651,6 +1666,15 @@ const MiniReward MINI_REWARDS[MINI_COUNT] = {
   { 3, 1, 15,   1,    MINI_STAT_DEF,  3, 10,   4, 4,  0, 0,  0, 10 },  // BRICK: bricks
   { 3, 1, 15,   1,    MINI_STAT_ATK,  2, 10,   5, 3,  0, 0,  1,  8 },  // ROLL: berries
   { 4, 1, 20,   1,    MINI_NO_STAT,   1,  0,   3, 5,  0, 0,  1, 10 },  // RUN: hurdles
+  { 3, 1, 15,   1,    MINI_STAT_SPE,  3, 10,   6, 3,  0, 0,  1, 10 },  // SLED
+  { 3, 1, 15,   1,    MINI_STAT_DEF,  3, 10,   4, 4,  0, 0,  0, 15 },  // FALLS
+  { 3, 1, 15,   1,    MINI_STAT_ATK,  3, 10,   6, 3,  0, 0,  1, 10 },  // RUNNER
+  { 4, 2, 20,   2,    MINI_NO_STAT,   1,  0,   3, 4,  0, 0,  0,  8 },  // PEEK
+  { 4, 1, 16,   1,    MINI_STAT_DEF,  3, 10,   3, 4,  0, 0,  0, 15 },  // SONG
+  { 3, 1, 15,   1,    MINI_STAT_ATK,  3, 10,   6, 3,  0, 0,  1, 12 },  // KEEPY
+  { 5, 1, 20,   2,    MINI_NO_STAT,   1,  0,   2, 5,  0, 0,  0, 10 },  // CLEAN
+  { 3, 1, 15,   1,    MINI_STAT_DEF,  3, 10,   5, 3,  0, 0,  0, 12 },  // SHIELD
+  { 4, 1, 20,   1,    MINI_NO_STAT,   1,  0,   3, 5,  0, 0,  0, 20 },  // GEARS
 };
 }
 
@@ -1679,6 +1703,10 @@ uint8_t Pet::applyMiniResult(uint8_t game, uint8_t score) {
   if (r.foodDiv) {
     uint8_t food = score / r.foodDiv;
     fullness = clamp100((int)fullness + (food > r.foodCap ? r.foodCap : food));
+  }
+  if (game == MINI_CLEAN || game == MINI_FALLS) {      // scrubbing, or under the waterfall: it comes out cleaner
+    int wash = (int)score * (game == MINI_CLEAN ? 2 : 1);
+    hygiene = clamp100((int)hygiene + (wash > 40 ? 40 : wash));
   }
   int burn = (int)weight - (int)score * r.weightPerScore;
   weight = burn > 0 ? burn : 0;
@@ -2517,7 +2545,8 @@ CapsuleResult Pet::spinCapsule(bool paid) {
 
 uint16_t Pet::sceneryPrice(uint8_t b) {
   // meadow, beach, forest, volcano, mountain, snow, graveyard
-  static const uint16_t PRICE[SCENERY_COUNT] = { 100, 120, 120, 180, 150, 150, 200, 0 };   // the room is free
+  static const uint16_t PRICE[SCENERY_COUNT] = { 100, 120, 120, 180, 150, 150, 200, 0,     // the room is free
+                                                 250, 220, 300, 260, 240, 280, 200, 180, 240, 260 };
   return PRICE[b % SCENERY_COUNT];
 }
 
@@ -2525,7 +2554,7 @@ bool Pet::buyScenery(uint8_t b) {
   if (b >= SCENERY_COUNT || ownsScenery(b)) return false;
   if (!spendCoins(sceneryPrice(b))) return false;
   noteBought();
-  sceneryOwned |= 1 << b;
+  sceneryOwned |= 1UL << b;
   save();
   return true;
 }
@@ -3723,7 +3752,8 @@ void Pet::save() {
   prefs.putUInt("gift", giftDay);
   prefs.putUInt("capd", capDay);
   prefs.putUChar("capn", capSpins);
-  prefs.putUChar("scnO", sceneryOwned);
+  prefs.putUChar("scnO", (uint8_t)sceneryOwned);       // the first eight, as older firmware reads them
+  prefs.putUInt("scnX", sceneryOwned);
   prefs.putChar("scnP", sceneryPick);
   prefs.putBytes("tly", tally, sizeof(tally));
   prefs.putUInt("cnern", coinsEarned);
@@ -4025,7 +4055,8 @@ void Pet::load() {
   giftDay = prefs.getUInt("gift", 0);
   capDay = prefs.getUInt("capd", 0);
   capSpins = prefs.getUChar("capn", 0);
-  sceneryOwned = prefs.getUChar("scnO", 0) & ((1 << SCENERY_COUNT) - 1);
+  sceneryOwned = prefs.getUInt("scnX", prefs.getUChar("scnO", 0)) & ((1UL << SCENERY_COUNT) - 1);
+  gRegionOff = prefs.getUShort("roff", 0);   // Settings > Regions
   sceneryPick = prefs.getChar("scnP", -1);
   if (sceneryPick >= SCENERY_COUNT) sceneryPick = -1;
   {
