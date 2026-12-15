@@ -5,6 +5,7 @@
 #include "pet.h"
 #include "save.h"
 #include "habitats.h"
+#include "sdmon.h"
 #include <cstdio>
 #include <vector>
 uint32_t g_seed = 11; FakeSerial Serial; FakeESP ESP; FakeWire Wire;
@@ -28,6 +29,37 @@ int main() {
   ck(HABITAT_OF[129] != HABITAT_OF[4] && HABITAT_OF[16] != HABITAT_OF[129],
      "a fish, a fire lizard and a bird do not share their place");
   ck(SCENERY_DEFAULT >= SCENERY_COUNT, "the Default background is not one of the stored sceneries");
+
+  // ---------- which file holds which picture ----------
+  ck(PIC_HAB_FIRST == HABITAT_FIRST && PIC_HAB_END == HABITAT_FIRST + HABITAT_COUNT && PIC_XMAS == PIC_HAB_END,
+     "the picture numbers line up with habitats.h");
+  bool files = true;
+  for (int k = 0; k < 10; k++) if (picIsHabitat((uint8_t)k) || picFile((uint8_t)k) != k) files = false;
+  for (int k = HABITAT_FIRST; k < HABITAT_FIRST + HABITAT_COUNT; k++) if (!picIsHabitat((uint8_t)k) || picFile((uint8_t)k) != k - HABITAT_FIRST) files = false;
+  ck(files, "spooky pictures are scn00-09 and habitats hab00-35");
+  ck(picOfPainted(9) == 9 && picOfPainted(10) == PIC_XMAS && picOfPainted(11) == PIC_XMAS + 1, "the Christmas sceneries follow the habitats");
+  ck(!picIsHabitat(picOfPainted(10)) && picFile(picOfPainted(10)) == 10 && picFile(picOfPainted(11)) == 11, "and are the files scn10 and scn11");
+  ck(SCENERY_XMAS_SQUARE - SCENERY_PAINTED == 10 && SCENERY_XMAS_HOME - SCENERY_PAINTED == 11 && SCENERY_XMAS_HOME < SCENERY_COUNT,
+     "the two Christmas sceneries are the last painted ones");
+
+  // ---------- the Christmas sceneries ----------
+  {
+    Pet x;
+    x.begin();
+    ck(Pet::sceneryPrice(SCENERY_XMAS_SQUARE) == 220 && Pet::sceneryPrice(SCENERY_XMAS_HOME) == 240, "Christmas prices");
+    x.pickScenery(SCENERY_XMAS_HOME);
+    ck(x.sceneryPick == -1, "not owned, not picked");
+    x.coins = 1000;
+    ck(x.buyScenery(SCENERY_XMAS_HOME) && x.ownsScenery(SCENERY_XMAS_HOME) && !x.ownsScenery(SCENERY_XMAS_SQUARE), "bought one");
+    x.pickScenery(SCENERY_XMAS_HOME);
+    x.pickScenery(SCENERY_XMAS_HOME);
+    ck(x.sceneryPick == SCENERY_XMAS_HOME, "picking the one that is up keeps it up");
+    Pet y;
+    y.begin();
+    ck(y.ownsScenery(SCENERY_XMAS_HOME) && y.sceneryPick == SCENERY_XMAS_HOME, "and both come back after a restart");
+    y.pickScenery(-1);
+    ck(y.sceneryPick == -1, "the Default background takes it down");
+  }
 
   // ---------- region switches ----------
   Pet p;

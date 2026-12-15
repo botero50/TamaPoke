@@ -120,8 +120,9 @@
       <button id="autoa" data-region="alola" disabled>⬇️ Alola (~24 MB)</button>
       <button id="autob" data-region="scenery" disabled>⬇️ Scenery (~0.8 MB, optional)</button>
       <button id="autom" data-region="mega" disabled>⬇️ Mega forms (~12 MB, optional)</button>
-      <button id="autoha" data-region="habitats" disabled>⬇️ Backgrounds (~20 MB, recommended)</button>
+      <button id="autoha" data-region="habitats" disabled>⬇️ Backgrounds (~21 MB, recommended)</button>
     </div>
+    <p class="note">🖼️ <b>Backgrounds</b>: a painted place for every Pokémon, plus the shop's spooky and Christmas sceneries.</p>
     <p class="note">🏞️ <b>Scenery</b> (optional, about a minute): a landscape behind your Pokémon for each region, in the
        day, at sunset and at night. Without it the game keeps its drawn backgrounds.</p>
     <p class="note">Have your own <code>.bin</code> files? <label style="cursor:pointer;text-decoration:underline">pick them manually<input id="files" type="file" accept=".bin" multiple disabled hidden></label></p>
@@ -240,13 +241,19 @@ if (!supported) { document.getElementById('unsupported').style.display='block';
 
 let port, reader, writer, lineBuf = '';
 
+let pendingRead = null;    // one read in flight, kept across timeouts so no data is lost
 async function readLine(timeoutMs = 6000) {
   const deadline = Date.now() + timeoutMs;
   while (true) {
     const nl = lineBuf.indexOf('\n');
     if (nl >= 0) { const l = lineBuf.slice(0, nl).trim(); lineBuf = lineBuf.slice(nl + 1); return l; }
-    if (Date.now() > deadline) return null;
-    const { value, done } = await reader.read();
+    const left = deadline - Date.now();
+    if (left <= 0) return null;
+    if (!pendingRead) pendingRead = reader.read();
+    const got = await Promise.race([pendingRead, sleep(left)]);
+    if (!got) return null;               // nothing in time
+    pendingRead = null;
+    const { value, done } = got;
     if (done) return null;
     lineBuf += new TextDecoder().decode(value);
   }
@@ -268,10 +275,13 @@ const enc = new TextEncoder();
 // sends one file to the board with the PUT protocol (name includes the mons/ prefix)
 async function sendOne(name, data) {
   await writer.write(enc.encode(`PUT ${name} ${data.length}\n`));
-  if (!await waitFor('OK')) return false;
+  // After a failure, wait until the board has given up on this file too (5 s without data): the next
+  // command would otherwise be taken for part of it.
+  const giveUp = async () => { while (await readLine(6500) !== null) {} return false; };
+  if (!await waitFor('OK', 20000)) return giveUp();
   for (let i = 0; i < data.length; i += 2048) {
     await writer.write(data.slice(i, i + 2048));
-    if (!await waitFor('#')) return false;
+    if (!await waitFor('#', 15000)) return giveUp();
   }
   return await waitFor('DONE', 30000);
 }

@@ -163,7 +163,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Cambia cada", "1 dia", "%d dias", "Un Pokemon nuevo cada %d dias", "Evoluciona a las 14:00, dias 1 y 2",
     "Tu Pokemon crece contigo", "Nunca cambia solo", "Llega como huevo a las 8:00",
     // painted sceneries, default background, regions
-    "CASA EMBRUJADA", "BOSQUE MALDITO", "MUNDO DE SUENOS", "MANICOMIO", "CIRCO OSCURO", "CASTILLO", "CAMPAMENTO", "PANTANO", "ABADIA", "PUEBLO FANTASMA", "FONDO POR DEFECTO", "REGIONES", "Las regiones de donde nacen los Pokemon",
+    "CASA EMBRUJADA", "BOSQUE MALDITO", "MUNDO DE SUENOS", "MANICOMIO", "CIRCO OSCURO", "CASTILLO", "CAMPAMENTO", "PANTANO", "ABADIA", "PUEBLO FANTASMA", "NOCHEBUENA", "HOGAR NAVIDENO", "FONDO POR DEFECTO", "REGIONES", "Las regiones de donde nacen los Pokemon",
     // nine more games
     "TRINEO", "CASCADA", "CORREDOR", "CUCU", "RITMO", "TOQUES", "LIMPIEZA", "ESCUDO", "CAMBIOS", "Inclina o arrastra: esquiva", "Manten pulsado: en la franja", "Toca para saltar", "Toca el lado donde asoma", "Repite el ritmo", "Toca la pelota: que no caiga", "Frota las manchas", "Gira el escudo con el dedo", "Cambia en la zona verde", "Escucha...", },
   // ---------------- EN ----------------
@@ -323,7 +323,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Changes every", "1 day", "%d days", "A new Pokemon every %d days", "Evolves at 14:00, days 1 and 2",
     "Your Pokemon grows with you", "It never changes by itself", "Arrives as an egg at 8:00",
     // painted sceneries, default background, regions
-    "HAUNTED HOUSE", "CURSED WOODS", "DREAM WORLD", "ASYLUM", "DARK CIRCUS", "CASTLE", "LAKE CAMP", "SWAMP", "RUINED ABBEY", "GHOST TOWN", "DEFAULT BACKGROUND", "REGIONS", "The regions Pokemon hatch from",
+    "HAUNTED HOUSE", "CURSED WOODS", "DREAM WORLD", "ASYLUM", "DARK CIRCUS", "CASTLE", "LAKE CAMP", "SWAMP", "RUINED ABBEY", "GHOST TOWN", "CHRISTMAS EVE", "CHRISTMAS HOME", "DEFAULT BACKGROUND", "REGIONS", "The regions Pokemon hatch from",
     // nine more games
     "SLED RUN", "WATERFALL", "RUNNER", "PEEKABOO", "RHYTHM", "KEEPY-UP", "CLEAN UP", "SHIELD", "GEAR SHIFT", "Tilt or drag to dodge", "Hold to stay in the band", "Tap to jump", "Tap the side it peeks from", "Copy the rhythm", "Tap the ball, keep it up", "Rub the mud off", "Turn the shield with a finger", "Shift in the green", "Listen...", },
   // ---------------- FR ----------------
@@ -482,7 +482,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Change tous les", "1 jour", "%d jours", "Un nouveau Pokemon tous les %d jours", "Evolue a 14:00, jours 1 et 2",
     "Ton Pokemon grandit avec toi", "Il ne change jamais seul", "Arrive en oeuf a 8:00",
     // painted sceneries, default background, regions
-    "MAISON HANTEE", "BOIS MAUDIT", "MONDE DES REVES", "ASILE", "CIRQUE NOIR", "CHATEAU", "CAMP DU LAC", "MARAIS", "ABBAYE", "VILLE FANTOME", "FOND PAR DEFAUT", "REGIONS", "Les regions d'ou naissent les Pokemon",
+    "MAISON HANTEE", "BOIS MAUDIT", "MONDE DES REVES", "ASILE", "CIRQUE NOIR", "CHATEAU", "CAMP DU LAC", "MARAIS", "ABBAYE", "VILLE FANTOME", "REVEILLON", "NOEL A LA MAISON", "FOND PAR DEFAUT", "REGIONS", "Les regions d'ou naissent les Pokemon",
     // nine more games
     "LUGE", "CASCADE", "COUREUR", "COUCOU", "RYTHME", "JONGLAGE", "NETTOYAGE", "BOUCLIER", "VITESSES", "Penche ou glisse: evite", "Appuie: reste dans la bande", "Touche pour sauter", "Touche le cote ou il se montre", "Repete le rythme", "Touche la balle: pas au sol", "Frotte les taches", "Tourne le bouclier du doigt", "Passe dans le vert", "Ecoute...", },
   // ---------------- DE ----------------
@@ -641,7 +641,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Wechsel alle", "1 Tag", "%d Tage", "Alle %d Tage ein neues Pokemon", "Entwickelt um 14:00, Tag 1 und 2",
     "Dein Pokemon waechst mit dir", "Es wechselt nie von allein", "Kommt um 8:00 als Ei",
     // painted sceneries, default background, regions
-    "SPUKHAUS", "FLUCHWALD", "TRAUMWELT", "IRRENANSTALT", "DUNKLER ZIRKUS", "SCHLOSS", "SEECAMP", "SUMPF", "ABTEI", "GEISTERSTADT", "STANDARD-HINTERGRUND", "REGIONEN", "Regionen, aus denen Pokemon schlupfen",
+    "SPUKHAUS", "FLUCHWALD", "TRAUMWELT", "IRRENANSTALT", "DUNKLER ZIRKUS", "SCHLOSS", "SEECAMP", "SUMPF", "ABTEI", "GEISTERSTADT", "HEILIGABEND", "WEIHNACHTSHEIM", "STANDARD-HINTERGRUND", "REGIONEN", "Regionen, aus denen Pokemon schlupfen",
     // nine more games
     "SCHLITTEN", "WASSERFALL", "LAEUFER", "KUCKUCK", "RHYTHMUS", "JONGLIEREN", "SAUBER MACHEN", "SCHILD", "SCHALTEN", "Neigen oder ziehen: ausweichen", "Halten: im Streifen bleiben", "Tippen zum Springen", "Tippe die Seite, wo es lugt", "Wiederhole den Rhythmus", "Tippe den Ball: nicht fallen", "Reibe die Flecken weg", "Dreh den Schild mit dem Finger", "Im Gruenen schalten", "Hoer zu...", },
   // ---------------- IT ----------------
@@ -800,7 +800,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Cambia ogni", "1 giorno", "%d giorni", "Un nuovo Pokemon ogni %d giorni", "Evolve alle 14:00, giorni 1 e 2",
     "Il tuo Pokemon cresce con te", "Non cambia mai da solo", "Arriva come uovo alle 8:00",
     // painted sceneries, default background, regions
-    "CASA STREGATA", "BOSCO MALEDETTO", "MONDO DEI SOGNI", "MANICOMIO", "CIRCO OSCURO", "CASTELLO", "CAMPEGGIO", "PALUDE", "ABBAZIA", "CITTA FANTASMA", "SFONDO PREDEFINITO", "REGIONI", "Le regioni da cui nascono i Pokemon",
+    "CASA STREGATA", "BOSCO MALEDETTO", "MONDO DEI SOGNI", "MANICOMIO", "CIRCO OSCURO", "CASTELLO", "CAMPEGGIO", "PALUDE", "ABBAZIA", "CITTA FANTASMA", "VIGILIA DI NATALE", "CASA DI NATALE", "SFONDO PREDEFINITO", "REGIONI", "Le regioni da cui nascono i Pokemon",
     // nine more games
     "SLITTA", "CASCATA", "CORRIDORE", "CUCU", "RITMO", "PALLEGGI", "PULIZIA", "SCUDO", "MARCE", "Inclina o trascina: schiva", "Tieni premuto: nella fascia", "Tocca per saltare", "Tocca il lato da cui spunta", "Ripeti il ritmo", "Tocca la palla: non farla cadere", "Strofina le macchie", "Gira lo scudo col dito", "Cambia nel verde", "Ascolta...", },
   // ---------------- PT ----------------
@@ -959,7 +959,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "Muda a cada", "1 dia", "%d dias", "Um Pokemon novo a cada %d dias", "Evolui as 14:00, dias 1 e 2",
     "Seu Pokemon cresce com voce", "Nunca muda sozinho", "Chega como ovo as 8:00",
     // painted sceneries, default background, regions
-    "CASA ASSOMBRADA", "FLORESTA MALDITA", "MUNDO DOS SONHOS", "MANICOMIO", "CIRCO SOMBRIO", "CASTELO", "ACAMPAMENTO", "PANTANO", "ABADIA", "CIDADE FANTASMA", "FUNDO PADRAO", "REGIOES", "As regioes de onde nascem os Pokemon",
+    "CASA ASSOMBRADA", "FLORESTA MALDITA", "MUNDO DOS SONHOS", "MANICOMIO", "CIRCO SOMBRIO", "CASTELO", "ACAMPAMENTO", "PANTANO", "ABADIA", "CIDADE FANTASMA", "NOITE DE NATAL", "LAR DE NATAL", "FUNDO PADRAO", "REGIOES", "As regioes de onde nascem os Pokemon",
     // nine more games
     "TRENO", "CASCATA", "CORREDOR", "ACHOU", "RITMO", "EMBAIXADINHAS", "LIMPEZA", "ESCUDO", "MARCHAS", "Incline ou arraste: desvie", "Segure: fique na faixa", "Toque para pular", "Toque o lado onde espia", "Repita o ritmo", "Toque a bola: nao deixe cair", "Esfregue as manchas", "Gire o escudo com o dedo", "Troque no verde", "Escute...", },
   // ---------------- ZH (simplified) ----------------
@@ -1120,7 +1120,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "更换周期", "1天", "%d天", "每%d天一只新宝可梦", "第1天和第2天14:00进化",
     "宝可梦陪你一起成长", "它不会自己更换", "早上8:00以蛋的形式出现",
     // painted sceneries, default background, regions
-    "鬼屋", "诅咒森林", "梦境", "疯人院", "暗黑马戏团", "城堡", "湖边营地", "沼泽", "废墟修道院", "鬼城", "默认背景", "地区", "宝可梦从这些地区出生",
+    "鬼屋", "诅咒森林", "梦境", "疯人院", "暗黑马戏团", "城堡", "湖边营地", "沼泽", "废墟修道院", "鬼城", "平安夜", "圣诞小屋", "默认背景", "地区", "宝可梦从这些地区出生",
     // nine more games
     "雪橇", "瀑布", "奔跑", "躲猫猫", "节奏", "颠球", "清洁", "盾牌", "换挡", "倾斜或拖动来躲避", "按住保持在区域内", "点击跳跃", "点它探头的那边", "重复节奏", "点球别让它落地", "擦掉污渍", "用手指转动盾牌", "在绿区换挡", "听...", },
   // ---------------- KO ----------------
@@ -1280,7 +1280,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "교체 주기", "1일", "%d일", "%d일마다 새 포켓몬", "1일차, 2일차 14:00 진화",
     "포켓몬이 함께 자라요", "저절로 바뀌지 않아요", "8:00에 알로 찾아와요",
     // painted sceneries, default background, regions
-    "유령의 집", "저주받은 숲", "꿈의 세계", "정신병원", "어둠의 서커스", "성", "호수 캠프", "늪", "폐허 수도원", "유령 마을", "기본 배경", "지역", "포켓몬이 태어나는 지역",
+    "유령의 집", "저주받은 숲", "꿈의 세계", "정신병원", "어둠의 서커스", "성", "호수 캠프", "늪", "폐허 수도원", "유령 마을", "크리스마스 이브", "크리스마스 집", "기본 배경", "지역", "포켓몬이 태어나는 지역",
     // nine more games
     "썰매", "폭포", "달리기", "까꿍", "리듬", "공 튀기기", "청소", "방패", "기어 변속", "기울이거나 끌어서 피하기", "누르고 있어 띠 안에", "탭해서 점프", "엿보는 쪽을 탭", "리듬을 따라 해", "공을 탭: 떨어지지 않게", "얼룩을 문질러", "손가락으로 방패 돌리기", "초록에서 변속", "들어 봐...", },
 };

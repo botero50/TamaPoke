@@ -281,13 +281,13 @@ uint16_t *albumBuffer() { static std::vector<uint16_t> b(ALBUM_W * ALBUM_W); ret
 // ---------- the painted pictures (the real loader is in sdmon.cpp) ----------
 // Looked for next to the sprites first, then in build/habitats (tools/pack_habitats.py).
 bool PaintedScene::load(uint8_t k, bool atNight) {
-  const bool hab = k >= 10;
+  const bool hab = picIsHabitat(k);
   if (!hab) atNight = false;
   if (id == (int8_t)k && night == atNight) return true;
   if (missing == (int8_t)k) return false;
   unload();
   char name[20];
-  snprintf(name, sizeof(name), "%s%02u.bin", hab ? "hab" : "scn", (unsigned)(hab ? k - 10 : k));
+  snprintf(name, sizeof(name), "%s%02u.bin", hab ? "hab" : "scn", (unsigned)picFile(k));
   uint32_t size = 0;
   uint8_t *b = slurp(g_spriteDir + "/" + name, &size);
   if (!b) b = slurp(g_spriteDir + "/../../../build/habitats/" + name, &size);

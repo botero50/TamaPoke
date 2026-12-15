@@ -2546,7 +2546,8 @@ CapsuleResult Pet::spinCapsule(bool paid) {
 uint16_t Pet::sceneryPrice(uint8_t b) {
   // meadow, beach, forest, volcano, mountain, snow, graveyard
   static const uint16_t PRICE[SCENERY_COUNT] = { 100, 120, 120, 180, 150, 150, 200, 0,     // the room is free
-                                                 250, 220, 300, 260, 240, 280, 200, 180, 240, 260 };
+                                                 250, 220, 300, 260, 240, 280, 200, 180, 240, 260,
+                                                 220, 240 };   // Christmas: the square with fireworks, the home
   return PRICE[b % SCENERY_COUNT];
 }
 
@@ -2561,7 +2562,8 @@ bool Pet::buyScenery(uint8_t b) {
 
 void Pet::pickScenery(int8_t b) {
   if (b >= 0 && !ownsScenery((uint8_t)b)) return;
-  sceneryPick = (b == sceneryPick) ? -1 : b;
+  if (b == sceneryPick) return;   // already up: it stays (-1 is the Default background, its own row)
+  sceneryPick = b;
   save();
 }
 

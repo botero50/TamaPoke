@@ -63,7 +63,7 @@
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
 extern PaintedScene gPainted;   // the painted picture on screen (drawPainted)
 
-#define FW_VERSION "3.14-funpack.87"
+#define FW_VERSION "3.14-funpack.88"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -274,9 +274,9 @@ static const int16_t BOX_NAV_DX[4] = { -140, -78, 78, 140 };
 static const int8_t BOX_NAV_STEP[4] = { -10, -1, 1, 10 };
 uint32_t partyBannerUntil = 0;   // "<name> joined the party!"
 char partyBannerName[14] = "";
-#define PARTY_CELL_W 150
+#define PARTY_CELL_W 170   // wide enough for the longest species name (CRABOMINABLE)
 #define PARTY_CELL_H 70
-#define PARTY_GRID_X 78
+#define PARTY_GRID_X 58
 #define PARTY_GRID_Y 88
 
 bool clockOpen = false;       // pantalla de ajuste de hora (deslizar abajo)
@@ -4424,6 +4424,8 @@ static const PaintedFx PAINTED_FX[SCENERY_PAINTED_COUNT] = {
   { false, true, C565(0x90, 0xb8, 0x80) },   // swamp
   { true, true, C565(0xb8, 0xb8, 0xc8) },    // ruined abbey
   { true, true, C565(0xc8, 0xb8, 0xa0) },    // ghost town
+  { false, false, 0 },                        // the Christmas square (drawXmas)
+  { false, false, 0 },                        // the Christmas home
 };
 
 // Its lights: each group of lit pixels goes dim now and then, the way a candle or a bad bulb does.
@@ -4435,12 +4437,71 @@ static bool lightOff(uint8_t g, uint32_t now) {
   return (now / 4000 + g) % 5 == 0 && (now / 120) % 3 == 0;            // a sign that buzzes once in a while
 }
 
-// Draws painted scenery k; false if its picture is not on the card (the caller falls back).
+// The Christmas square: rockets climb from behind the roofs and burst, and a string of firecrackers goes
+// off on the cobbles now and then. Fixed by the clock, so nothing is stored.
+static void drawFireworks(uint32_t now) {
+  static const uint16_t COL[6] = { C565(0xff, 0x5a, 0x5a), C565(0xff, 0xd2, 0x4a), C565(0x6a, 0xe0, 0x7a),
+                                   C565(0x6a, 0xc8, 0xff), C565(0xe0, 0x8a, 0xff), C565(0xff, 0xf0, 0xd0) };
+  const uint16_t sky = C565(0x0c, 0x10, 0x28);
+  for (int i = 0; i < 3; i++) {
+    const uint32_t t0 = now + i * 1130, slot = t0 / 3400, r = hfxHash(slot * 3 + i, 501);
+    const int t = (int)(t0 % 3400), x = 50 + i * 130 + (int)(r % 106), top = 70 + (int)((r >> 8) % 70);
+    const uint16_t c = COL[(r >> 16) % 6], c2 = COL[(r >> 20) % 6];
+    if (t < 700) {                                                     // the climb, with its tail
+      const int y = 215 - (215 - top) * (1400 - t) / 1400 * t / 350;
+      for (int k = 0; k < 4; k++) gfx->fillRect(x, y + k * 5, 2, 4, lerp565(C565(0xff, 0xe0, 0x90), sky, k, 5));
+    } else if (t < 2300) {                                             // the burst: two rings that slow down and fall
+      const int b = t - 700, grow = 256 - (1600 - b) / 100 * ((1600 - b) / 100);   // 0..256, easing out
+      for (int s = 0; s < 26; s++) {   // 16 outside, 10 inside
+        const bool inner = s >= 16;
+        const int a = inner ? (s - 16) * 1024 / 10 + 40 : s * 64, R = inner ? 36 : 70;
+        const int px = x + R * grow / 256 * hfxSin(a + 256) / 256;
+        const int py = top + R * grow / 256 * hfxSin(a) / 256 + b * b / 160000;
+        if (b > 1000 && ((s + now / 90) & 1)) continue;                // the last sparks crackle
+        gfx->fillRect(px - 1, py - 1, b < 900 ? 5 : 3, b < 900 ? 5 : 3, lerp565(inner ? c2 : c, sky, b, 3200));
+      }
+      if (b < 120) gfx->fillCircle(x, top, 9 - b / 20, C565(0xff, 0xff, 0xf0));
+    }
+  }
+  const uint32_t cs = now / 5200, ct = now % 5200;                     // the firecrackers: pops running along a string
+  if (ct < 1300) {
+    const uint32_t r = hfxHash(cs, 733);
+    const int x0 = (r & 1) ? 62 : 330, at = (int)(ct / 90);
+    for (int k = 0; k < 14; k++) {
+      const int x = x0 + k * 6, y = 292 + hfxSin(k * 90) * 3 / 256;
+      if (k > at) { gfx->fillRect(x, y, 3, 7, C565(0xd8, 0x30, 0x30)); continue; }   // still to go off
+      if (k < at - 1) { if (k > at - 6) gfx->drawPixel(x, y - 6 - (at - k) * 2, C565(0xa0, 0xa0, 0xb0)); continue; }
+      const uint16_t f = (k & 1) ? C565(0xff, 0xf0, 0x90) : C565(0xff, 0xff, 0xff);
+      gfx->fillCircle(x + 1, y, 4, f);
+      for (int d = -1; d <= 1; d += 2) { gfx->drawLine(x, y, x + d * 11, y - 9, f); gfx->drawLine(x, y, x + d * 10, y + 6, f); }
+    }
+  }
+}
+
+// The Christmas sceneries: every little light of the picture twinkles in turn, gently.
+static void drawXmas(bool home, uint32_t now) {
+  const int ox = (466 - gPainted.w) / 2;
+  for (uint16_t i = 0; i < gPainted.nRuns; i++) {
+    const SceneRun &r = gPainted.runs[i];
+    if (r.y >= gPainted.h || r.y >= 264 || (r.group + now / 420) % 4) continue;
+    const uint16_t *row = gPainted.px + (size_t)r.y * gPainted.w;
+    for (uint16_t j = 0; j < r.n && r.x + j < gPainted.w; j++)
+      gfx->drawPixel(ox + r.x + j, r.y, lerp565(row[r.x + j], C565(0x30, 0x20, 0x18), 1, 2));
+  }
+  if (!home) { drawFireworks(now); return; }
+  for (int i = 0; i < 12; i++) {                                       // snow falling outside the window
+    const uint32_t r = hfxHash(i, 611);
+    gfx->fillRect(188 + (int)(r % 54), 58 + (int)((now / (38 + r % 17) + (r >> 8)) % 126), 2, 2, C565(0xe8, 0xf0, 0xff));
+  }
+}
+
+// Draws painted scenery k (a picture number, see picIsHabitat); false if its picture is not on the card
+// (the caller falls back).
 static const uint16_t HABITAT_FX[HABITAT_COUNT] = HABITAT_FX_TABLE;
 
 static bool drawPainted(uint8_t k, uint32_t now) {
-  if (k >= HABITAT_FIRST) {                       // a creature's own habitat: a daylight picture, dimmed at night
-    if (k >= HABITAT_FIRST + HABITAT_COUNT || !gPainted.load(k, gNight)) return false;
+  if (picIsHabitat(k)) {                          // a creature's own habitat: a daylight picture, dimmed at night
+    if (!gPainted.load(k, gNight)) return false;
     {   // a dark place (the deep sea, a cave) reads in the night ink, like a terror scenery
       static uint8_t darkK = 0xFF; static bool darkNight = false, dark = false;
       if (darkK != k || darkNight != gNight) {
@@ -4461,9 +4522,10 @@ static bool drawPainted(uint8_t k, uint32_t now) {
     if (fx) hfxParticles(gPainted.px, gPainted.w, gPainted.h, fx, now);
     return true;
   }
-  if (k >= SCENERY_PAINTED_COUNT || !gPainted.load(k)) return false;
+  const uint8_t n = picFile(k);                   // its place among the painted sceneries
+  if (n >= SCENERY_PAINTED_COUNT || !gPainted.load(k)) return false;
   gDarkBg = true;
-  const PaintedFx &fx = PAINTED_FX[k];
+  const PaintedFx &fx = PAINTED_FX[n];
   if (fx.lightning && drawLightning(now, HORIZON - 40, k)) return true;
   gfx->draw16bitRGBBitmap((466 - gPainted.w) / 2, 0, gPainted.px, gPainted.w, gPainted.h);
   int ox = (466 - gPainted.w) / 2;
@@ -4471,7 +4533,7 @@ static bool drawPainted(uint8_t k, uint32_t now) {
   // house's windows, the asylum's door and the circus bulbs; elsewhere they were the moon, stairs,
   // sky and puddles on the ground, which flickered like interference. So only those three flicker,
   // and only above the ground.
-  const bool lamps = k == 0 || k == 3 || k == 4;
+  const bool lamps = n == 0 || n == 3 || n == 4;
   for (uint16_t i = 0; lamps && i < gPainted.nRuns; i++) {
     const SceneRun &r = gPainted.runs[i];
     if (r.y >= gPainted.h || r.y >= 280 || !lightOff(r.group, now)) continue;
@@ -4479,6 +4541,7 @@ static bool drawPainted(uint8_t k, uint32_t now) {
     for (uint16_t j = 0; j < r.n && r.x + j < gPainted.w; j++)
       gfx->drawPixel(ox + r.x + j, r.y, lerp565(row[r.x + j], C565(0x10, 0x0c, 0x18), 2, 3));
   }
+  if (k >= PIC_XMAS && gPowerLevel == PL_NORMAL) drawXmas(n == 11, now);
   if (fx.mist) drawMist(gPainted.px, gPainted.w, gPainted.h, now, fx.mistCol);
   if (fx.lightning) drawLightning(now, HORIZON - 40, k);   // the bolt over the picture
   return true;
@@ -5107,7 +5170,7 @@ void render() {
     bool painted = false;
     if (gBiomeOverride < 0) {
       if (pet.sceneryPick >= SCENERY_PAINTED)
-        painted = drawPainted((uint8_t)(pet.sceneryPick - SCENERY_PAINTED), millis());
+        painted = drawPainted(picOfPainted((uint8_t)(pet.sceneryPick - SCENERY_PAINTED)), millis());
       else if (pet.sceneryPick < 0 && ownPlaceShown())
         painted = drawPainted(HABITAT_OF[pet.speciesId], millis());   // where it lives
     }
@@ -5130,7 +5193,7 @@ void render() {
       if (powerFxAllowed(gPowerLevel)) drawLandscapeFx(landRegion, landVariant, millis(), weatherShown(millis()));   // it is alive (not while saving power)
       drawSkyWeather(millis());
     } else {
-      drawScene(pet.sceneryPick >= SCENERY_PAINTED ? BIOME_GRAVEYARD : sceneBiome(), millis(), gNight);
+      drawScene(pet.sceneryPick >= SCENERY_XMAS_SQUARE ? BIOME_SNOW : pet.sceneryPick >= SCENERY_PAINTED ? BIOME_GRAVEYARD : sceneBiome(), millis(), gNight);
       drawSkyWeather(millis());
     }
   }
@@ -6477,6 +6540,28 @@ int uiTextFit(const UiFont &f, int x, int y, const char *s, uint16_t color, int 
   if (uiTextWidth(*use, s) > maxW) use = &UIF_TINY;
   uiText(*use, x, y, s, color, align);
   return uiTextWidth(*use, s);
+}
+
+// A creature's name in a small cell, left-aligned on line y: smaller if it must be, then on two lines at
+// a space. A word still too wide starts up to CELL_SLACK px further left, over the picture's edge; past
+// that it is cut (and it returns false). uiTextFit alone ran CRABOMINABLE out of its box.
+#define CELL_SLACK 36
+bool drawCellName(int x, int y, const char *s, uint16_t color, int maxW) {
+  if (uiTextWidth(UIF_TINY, s) <= maxW) { uiTextFit(UIF_SMALL, x, y, s, color, 0, maxW); return true; }
+  bool whole = true;
+  char a[2][24] = { "", "" };
+  const int n = (int)strlen(s);
+  int cut = -1;
+  for (int i = 1; i < n - 1; i++)
+    if (s[i] == ' ' && (cut < 0 || abs(2 * i - n) < abs(2 * cut - n))) cut = i;   // the space nearest the middle
+  snprintf(a[0], sizeof(a[0]), "%.*s", cut < 0 ? n : cut, s);
+  if (cut >= 0) snprintf(a[1], sizeof(a[1]), "%s", s + cut + 1);
+  for (int k = 0; k < 2; k++) {
+    for (int l = (int)strlen(a[k]); l > 1 && uiTextWidth(UIF_TINY, a[k]) > maxW + CELL_SLACK; ) { a[k][--l] = 0; whole = false; }
+    const int over = uiTextWidth(UIF_TINY, a[k]) - maxW;
+    if (a[k][0]) uiText(UIF_TINY, over > 0 ? x - over : x, cut < 0 ? y : y - 13 + k * 13, a[k], color, 0);
+  }
+  return whole;
 }
 
 // The largest of f / UIF_SMALL / UIF_TINY at which EVERY one of n strings fits its
@@ -8913,12 +8998,11 @@ void renderBox() {
       continue;
     }
     const uint8_t *th = thumbs.get(m.dex);
-    if (th) drawThumb(th, x - 14, y - 4, 2, false);
-    uiTextFit(UIF_SMALL, x + 52, y + 28, m.nick[0] ? m.nick : DEX_TBL[m.dex].name,
-              UI_INK, 0, PARTY_CELL_W - 58);
+    if (th) drawThumb(th, x - 16, y - 1, 1, false);   // as in the party: twice as big covered the text
+    drawCellName(x + 48, y + 28, m.nick[0] ? m.nick : DEX_TBL[m.dex].name, UI_INK, PARTY_CELL_W - 48 - 6);
     char l[16];
     snprintf(l, sizeof(l), "Lv.%u%s", (unsigned)m.level, m.shiny ? " *" : "");
-    uiText(UIF_TINY, x + 56, y + 52, l, m.shiny ? UI_BAR_WARN : UI_INK, 0);
+    uiText(UIF_TINY, x + 50, y + 52, l, m.shiny ? UI_BAR_WARN : UI_INK, 0);
   }
   static const char *const NAV[4] = { "<<", "<", ">", ">>" };
   for (uint8_t i = 0; i < 4; i++) {
@@ -9015,14 +9099,14 @@ void drawPartySlot(int i, int x, int y) {
     return;
   }
   const uint8_t *th = thumbs.get(m.dex);
-  if (th) drawThumb(th, x - 6, y - 3, 1, false);
+  if (th) drawThumb(th, x - 16, y - 1, 1, false);
   const DexEntry &d = DEX_TBL[m.dex];
   const char *nm = m.nick[0] ? m.nick : d.name;
-  uiTextFit(UIF_SMALL, x + 60, y + 28, nm, d.accent, 0, PARTY_CELL_W - 60 - 6);
+  drawCellName(x + 48, y + 28, nm, d.accent, PARTY_CELL_W - 48 - 6);
   char lv[12];
   snprintf(lv, sizeof(lv), T(S_LVL_FMT), (unsigned)m.level);
-  uiText(UIF_SMALL, x + 62, y + 50, lv, UI_INK, 0);
-  if (m.shiny) uiText(UIF_SMALL, x + 62 + uiTextWidth(UIF_SMALL, lv) + 6, y + 50, "*", UI_BAR_WARN, 0);
+  uiText(UIF_SMALL, x + 50, y + 50, lv, UI_INK, 0);
+  if (m.shiny) uiText(UIF_SMALL, x + 50 + uiTextWidth(UIF_SMALL, lv) + 6, y + 50, "*", UI_BAR_WARN, 0);
   {                                          // how much health it has left; empty means fainted
     uint8_t pct = party.hpPct[i];
     int bw = PARTY_CELL_W - 28;
@@ -13820,7 +13904,7 @@ static uint8_t weatherToday() {   // 0 fair, 1 rain, 2 snow
 void drawWeather() {
   if (weatherShown(millis()) != WX_NONE) return;      // the real weather draws itself, behind the creature
   uint8_t w = weatherToday();
-  if (!w || pet.sceneryPick == SCENERY_ROOM) return;   // indoors: no rain on the carpet
+  if (!w || pet.sceneryPick == SCENERY_ROOM || pet.sceneryPick == SCENERY_XMAS_HOME) return;   // indoors: no rain on the carpet
   uint32_t now = millis();
   for (int i = 0; i < 36; i++) {
     int x = (i * 53 + (int)(now / (w == 1 ? 3 : 25))) % 466;

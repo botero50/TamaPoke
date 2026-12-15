@@ -234,11 +234,14 @@ enum PrizeResult : uint8_t { PRZ_OK = 0, PRZ_NO_TICKETS, PRZ_OWNED, PRZ_FULL };
 enum CapsuleResult : uint8_t { CAP_NO_COINS = 0, CAP_LIMIT, CAP_HAT, CAP_DECOR, CAP_FOOD, CAP_SOAP, CAP_SEED, CAP_COINS };
 // Scenery: the main screen's backdrop. The creature's own biome is free; the
 // others are bought once and picked from the bag. A bit per biome (0..6).
-#define SCENERY_COUNT 18
+#define SCENERY_COUNT 20
 #define SCENERY_ROOM 7           // not a biome: the creature's own room, always owned
 // 8..17: the painted spooky sceneries (/mons/scnNN.bin), bought like the others
 #define SCENERY_PAINTED 8
-#define SCENERY_PAINTED_COUNT 10
+#define SCENERY_PAINTED_COUNT 12
+// 18 and 19: Christmas, the square with fireworks and the home with its tree (pictures scn10, scn11)
+#define SCENERY_XMAS_SQUARE 18
+#define SCENERY_XMAS_HOME 19
 // Not a stored pick: the shop's "Default background" row, which is sceneryPick -1 (each
 // creature's own habitat, habitats.h). Free, always owned, what every save starts with.
 #define SCENERY_DEFAULT 31

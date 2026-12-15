@@ -100,7 +100,9 @@ int main(){
     p.pickScenery(1);
     ck(p.sceneryPick == 1, "picked");
     p.pickScenery(1);
-    ck(p.sceneryPick == -1, "picking it again goes back to its own");
+    ck(p.sceneryPick == 1, "picking the one that is up keeps it up");
+    p.pickScenery(-1);
+    ck(p.sceneryPick == -1, "the Default background is picked as -1");
   }
 
   // --- trophies: tallies count, and each pays once

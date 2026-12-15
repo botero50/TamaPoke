@@ -25,6 +25,14 @@ struct SdMon {
 // habitats.h). "TSCN", u16 w, u16 h, u16 runs, runs x { u16 y, u16 x, u16 n, u8 group,
 // u8 0 } (pixels that are lamps, so they can flicker), then w*h RGB565 pixels.
 struct SceneRun { uint16_t y, x, n; uint8_t group, pad; };
+// The picture numbers: 0..9 the spooky sceneries (scn00..09), 10..45 the habitats (hab00..35), and 46..47
+// the Christmas sceneries, which are scn10 and scn11 on the card.
+#define PIC_HAB_FIRST 10
+#define PIC_HAB_END 46
+#define PIC_XMAS 46
+static inline bool picIsHabitat(uint8_t k) { return k >= PIC_HAB_FIRST && k < PIC_HAB_END; }
+static inline uint8_t picFile(uint8_t k) { return k < PIC_HAB_FIRST ? k : k < PIC_HAB_END ? (uint8_t)(k - PIC_HAB_FIRST) : (uint8_t)(10 + k - PIC_XMAS); }
+static inline uint8_t picOfPainted(uint8_t p) { return p < 10 ? p : (uint8_t)(PIC_XMAS + p - 10); }   // painted scenery number -> picture
 struct PaintedScene {
   int8_t id = -1;            // which one is loaded; -1 none
   int8_t missing = -1;       // looked for this one and it was not on the card
@@ -32,7 +40,7 @@ struct PaintedScene {
   uint16_t w = 0, h = 0, nRuns = 0;
   uint16_t *px = nullptr;    // PSRAM
   SceneRun *runs = nullptr;
-  bool load(uint8_t k, bool atNight = false);   // k < 10: a spooky scenery, else habitat k - 10
+  bool load(uint8_t k, bool atNight = false);   // a picture number, see picIsHabitat()
   void unload();
   void forget();             // new files may have arrived: look again
 };

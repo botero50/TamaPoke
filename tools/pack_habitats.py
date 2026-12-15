@@ -27,8 +27,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     found = (glob.glob(os.path.join(a.src, 'habitats', 'hab[0-9][0-9].bin'))
              + glob.glob(os.path.join(a.src, 'scenes', 'scn[0-9][0-9].bin')))
-    if len(found) != 46:
-        raise SystemExit('expected 36 habitats and 10 sceneries, found %d files' % len(found))
+    if len(found) != 48:
+        raise SystemExit('expected 36 habitats and 12 sceneries, found %d files' % len(found))
     files = sorted(shutil.copy(f, OUT) for f in found)
     write_pak(PAK, files)
     print('%d pictures, %d bytes' % (len(files), os.path.getsize(PAK)))

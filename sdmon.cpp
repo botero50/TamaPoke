@@ -103,6 +103,24 @@ void PmdMon::unload() {
   loaded = false;
 }
 
+// A whole file into buf, in pieces. A card that stumbles on a block gets two more tries at it,
+// and what went wrong goes to the serial log. False if any of it could not be read.
+static bool readAll(File &f, uint8_t *buf, uint32_t n, const char *what) {
+  const uint32_t PIECE = 16384;
+  for (uint32_t at = 0; at < n;) {
+    const uint32_t want = n - at < PIECE ? n - at : PIECE;
+    uint32_t got = 0;
+    for (int t = 0; t < 3 && got != want; t++) {
+      if (t) { delay(20); if (!f.seek(at)) continue; }
+      got = f.read(buf + at, want);
+      if (got != want) Serial.printf("%s: read %u of %u at %u, errno %d\n", what, (unsigned)got, (unsigned)want, (unsigned)at, errno);
+    }
+    if (got != want) return false;
+    at += want;
+  }
+  return true;
+}
+
 bool SdThumbs::load() {
   if (!sdReady) return false;
   File f = SD_MMC.open("/mons/thumbs.bin", FILE_READ);
@@ -111,23 +129,22 @@ bool SdThumbs::load() {
     return false;
   }
   uint32_t sz = f.size();
-  if (sz < 10 || sz > 4UL * 1024 * 1024) {   // a real one is under 1 MB
-    Serial.println("thumbs.bin invalido");
-    f.close();
-    return false;
-  }
-  data = (uint8_t *)ps_malloc(sz);
-  if (!data || f.read(data, sz) != sz || memcmp(data, "TPTH", 4) != 0) {
-    Serial.println("thumbs.bin invalido");
-    if (data) { free(data); data = nullptr; }
-    f.close();
-    return false;
-  }
+  const char *bad = nullptr;
+  if (sz < 10 || sz > 4UL * 1024 * 1024) bad = "its size";   // a real one is under 1 MB
+  else if (!(data = (uint8_t *)ps_malloc(sz))) bad = "no memory";
+  else if (!readAll(f, data, sz, "thumbs.bin")) bad = "the card";
+  else if (memcmp(data, "TPTH", 4) != 0) bad = "its start";
   f.close();
-  memcpy(&count, data + 4, 2);
-  if (6UL + 4UL * count > sz) {              // the offset table must fit
-    Serial.println("thumbs.bin invalido");
-    free(data); data = nullptr; count = 0;
+  if (!bad) {
+    memcpy(&count, data + 4, 2);
+    if (6UL + 4UL * count > sz) bad = "its table";           // the offset table must fit
+  }
+  if (bad) {
+    Serial.printf("thumbs.bin not loaded: %s (%u bytes", bad, (unsigned)sz);
+    if (data) Serial.printf(", %02x %02x %02x %02x", data[0], data[1], data[2], data[3]);
+    Serial.println(")");
+    if (data) { free(data); data = nullptr; }
+    count = 0;
     return false;
   }
   size = sz;
@@ -341,6 +358,9 @@ bool sdSerialCommand(const String &line) {
       size_t want = remaining > sizeof(buf) ? sizeof(buf) : remaining;
       size_t n = Serial.readBytes(buf, want);
       if (n == 0) break;  // timeout
+      // The host gave up waiting and sent its command again: that is not the file's data. Once, this
+      // put the text of a command at the start of thumbs.bin and every small picture was gone.
+      if (remaining == size && n >= 4 && !memcmp(buf, "PUT ", 4)) break;
       if (f.write(buf, n) != n) break;   // a full or failing card must not report DONE
       remaining -= n;
       Serial.println("#");  // ack: ready for the next block
@@ -544,7 +564,7 @@ const uint16_t *SceneryBg::get(uint8_t r, uint8_t v) {
 }
 
 bool PaintedScene::load(uint8_t k, bool atNight) {
-  const bool hab = k >= 10;                         // HABITAT_FIRST (habitats.h)
+  const bool hab = picIsHabitat(k);
   if (!hab) atNight = false;                         // the Terror sceneries are night already
   if (id == (int8_t)k && night == atNight) return true;
   if (missing == (int8_t)k) return false;          // looked already: not on the card
@@ -552,19 +572,19 @@ bool PaintedScene::load(uint8_t k, bool atNight) {
   auto fail = [&](File *f) { if (f) f->close(); unload(); missing = (int8_t)k; return false; };
   if (!sdReady) { missing = (int8_t)k; return false; }
   char path[28];
-  if (hab) snprintf(path, sizeof(path), "/mons/hab%02u.bin", (unsigned)(k - 10));
-  else snprintf(path, sizeof(path), "/mons/scn%02u.bin", (unsigned)k);
+  if (hab) snprintf(path, sizeof(path), "/mons/hab%02u.bin", (unsigned)picFile(k));
+  else snprintf(path, sizeof(path), "/mons/scn%02u.bin", (unsigned)picFile(k));
   File f = SD_MMC.open(path, FILE_READ);
   if (!f) return fail(nullptr);
   uint8_t hd[10];
-  if (f.read(hd, 10) != 10 || memcmp(hd, "TSCN", 4)) return fail(&f);
+  if (f.read(hd, 10) != 10 || memcmp(hd, "TSCN", 4)) return fail(&f);   // (the pixels below are read with retries)
   uint16_t ww = hd[4] | (hd[5] << 8), hh = hd[6] | (hd[7] << 8), nr = hd[8] | (hd[9] << 8);
   if (!ww || !hh || ww > 480 || hh > 520 || nr > 4000) return fail(&f);
   px = (uint16_t *)ps_malloc((size_t)ww * hh * 2);
   runs = nr ? (SceneRun *)ps_malloc((size_t)nr * sizeof(SceneRun)) : nullptr;
   if (!px || (nr && !runs)) return fail(&f);
   size_t rb = (size_t)nr * sizeof(SceneRun), pb = (size_t)ww * hh * 2;
-  if ((rb && (size_t)f.read((uint8_t *)runs, rb) != rb) || (size_t)f.read((uint8_t *)px, pb) != pb) return fail(&f);
+  if ((rb && !readAll(f, (uint8_t *)runs, rb, "scene runs")) || !readAll(f, (uint8_t *)px, pb, "scene")) return fail(&f);
   f.close();
   if (atNight) {                                     // the daylight picture, dimmed toward a night blue once
     for (size_t i = 0; i < (size_t)ww * hh; i++) {
