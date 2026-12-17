@@ -93,9 +93,11 @@ int main() {
   // ---- the cycle: a new Pokemon every 1, 2 or 3 days ----
   ck(dailyEvosDue(5 * 3600UL, 1) == 0 && dailyEvosDue(6 * 3600UL, 1) == 1 && dailyEvosDue(12 * 3600UL, 1) == 2,
      "one day: evolutions at 14:00 and 20:00 as ever");
-  ck(dailyEvosDue(6 * 3600UL, 2) == 1 && dailyEvosDue(12 * 3600UL, 2) == 1 && dailyEvosDue(86400UL + 5 * 3600UL, 2) == 1 &&
-     dailyEvosDue(86400UL + 6 * 3600UL, 2) == 2, "two days: 14:00 on day one, 14:00 on day two");
-  ck(dailyEvosDue(2 * 86400UL + 6 * 3600UL, 3) == 2, "three days: no third evolution");
+  const uint32_t H = 3600UL, D1 = 86400UL;   // seconds since 8:00 on day one
+  ck(dailyEvosDue(12 * H - 1, 2) == 0 && dailyEvosDue(12 * H, 2) == 1 && dailyEvosDue(D1 + 4 * H - 1, 2) == 1 &&
+     dailyEvosDue(D1 + 4 * H, 2) == 2, "two days: 20:00 on day one, 12:00 on day two");
+  ck(dailyEvosDue(D1 - 1, 3) == 0 && dailyEvosDue(D1, 3) == 1 && dailyEvosDue(2 * D1 - 1, 3) == 1 &&
+     dailyEvosDue(2 * D1, 3) == 2, "three days: 8:00 on day two and 8:00 on day three");
   ck(dailyLevelFloor(dailyCycleSecs(1) - 1, 1) == dailyLevelFloor(dailyCycleSecs(2) - 1, 2) &&
      dailyLevelFloor(dailyCycleSecs(2) - 1, 2) == dailyLevelFloor(dailyCycleSecs(3) - 1, 3), "every cycle ends at the same level");
   ck(dailyLevelFloor(86400UL, 2) < dailyLevelFloor(86400UL, 1), "a longer cycle grows slower by the clock");
@@ -110,18 +112,16 @@ int main() {
   c.setDailyCycle(0); ck(c.dailyCycle == 1, "zero becomes one");
   c.setDailyCycle(2);
   ck(c.dailyCycle == 2 && !c.dailyStep() && c.speciesId == 1, "two days: changing it never sends the one at home away");
-  c.setClock(at(30, 13, 59)); c.dailyStep(); ck(!c.canEvolveNow(), "two days: not before 14:00");
-  c.setClock(at(30, 14)); c.dailyStep(); c.fullness = 0;
-  ck(c.canEvolveNow(), "two days: the first evolution at 14:00 on day one");
+  c.setClock(at(30, 19, 59)); c.dailyStep(); ck(!c.canEvolveNow(), "two days: not before 20:00");
+  c.setClock(at(30, 20)); c.dailyStep(); c.fullness = 0;
+  ck(c.canEvolveNow(), "two days: the first evolution at 20:00 on day one");
   c.evolve();
   ck(c.speciesId == 2, "evolved once");
-  c.setClock(at(30, 20)); c.dailyStep();
-  ck(!c.canEvolveNow(), "two days: not again at 20:00");
   c.setClock(at(31, 7, 59)); ck(!c.dailyStep() && c.speciesId == 2, "it stays through the first night");
   c.setClock(at(31, 8)); ck(!c.dailyStep() && c.speciesId == 2, "and the 8:00 of day two is not a new Pokemon");
-  c.setClock(at(31, 13, 59)); c.dailyStep(); ck(!c.canEvolveNow(), "day two: not before 14:00");
-  c.setClock(at(31, 14)); c.dailyStep();
-  ck(c.canEvolveNow(), "day two: the second evolution at 14:00");
+  c.setClock(at(31, 11, 59)); c.dailyStep(); ck(!c.canEvolveNow(), "day two: not before 12:00");
+  c.setClock(at(31, 12)); c.dailyStep();
+  ck(c.canEvolveNow(), "day two: the second evolution at 12:00");
   c.evolve();
   ck(c.speciesId == 3 && !c.canEvolveNow(), "its last form");
   c.setClock(at(31, 23)); ck(!c.dailyStep() && c.speciesId == 3, "the evening of day two changes nothing");

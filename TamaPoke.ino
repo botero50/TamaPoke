@@ -63,7 +63,7 @@
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
 extern PaintedScene gPainted;   // the painted picture on screen (drawPainted)
 
-#define FW_VERSION "3.14-funpack.88"
+#define FW_VERSION "3.14-funpack.89"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -14455,7 +14455,7 @@ void renderModePage() {
     uiTextFit(UIF_SMALL, CX, 216, hb, UI_INK, 1, 320);
     uiTextFit(UIF_TINY, CX, 244, T(S_MODE_EGG), UI_TRACK_TEXT, 1, 320);
     if (c == 1) uiText(UIF_TINY, CX, 268, "8:00  -  14:00  -  20:00", UI_TRACK_TEXT, 1);
-    else uiTextFit(UIF_TINY, CX, 268, T(S_MODE_EVOS_LONG), UI_TRACK_TEXT, 1, 320);
+    else uiTextFit(UIF_TINY, CX, 268, T(c == 2 ? S_MODE_EVOS_TWO : S_MODE_EVOS_LONG), UI_TRACK_TEXT, 1, 320);
   }
 }
 

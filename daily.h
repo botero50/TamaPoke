@@ -17,7 +17,8 @@ static inline uint32_t eggHatchMin(bool daily) { return daily ? DAILY_EGG_MIN : 
 
 // The cycle: a new Pokemon every 1, 2 or 3 days (the owner picks it). A cycle starts at 8:00 on its first
 // day (dailyDay) and lasts `cycle` days. One day is the original rhythm: evolutions at 14:00 and 20:00.
-// Two or three days spread the two evolutions out: 14:00 on the first day and 14:00 on the second.
+// Two days: 20:00 on day 1 and 12:00 on day 2. Three days: 8:00 on day 2 and 8:00 on day 3, so it stays
+// small the whole day it is born.
 #define DAILY_CYCLE_MAX 3
 static inline uint8_t dailyCycleClamp(uint8_t n) { return n < 1 ? 1 : n > DAILY_CYCLE_MAX ? DAILY_CYCLE_MAX : n; }
 
@@ -32,8 +33,10 @@ static inline bool dailyInCycle(uint32_t epoch, uint32_t firstDay, uint8_t cycle
   return dailyIndex(epoch) < firstDay + dailyCycleClamp(cycle);
 }
 static inline uint8_t dailyEvosDue(uint32_t elapsed, uint8_t cycle) {
-  if (dailyCycleClamp(cycle) == 1) return elapsed >= DAILY_EVO2_SECS ? 2 : elapsed >= DAILY_EVO1_SECS ? 1 : 0;
-  return elapsed >= 86400UL + DAILY_EVO1_SECS ? 2 : elapsed >= DAILY_EVO1_SECS ? 1 : 0;
+  const uint8_t n = dailyCycleClamp(cycle);   // elapsed is seconds since 8:00 on day 1
+  const uint32_t first = n == 1 ? DAILY_EVO1_SECS : n == 2 ? DAILY_EVO2_SECS : 86400UL;
+  const uint32_t second = n == 1 ? DAILY_EVO2_SECS : n == 2 ? 86400UL + 4 * 3600UL : 2 * 86400UL;
+  return elapsed >= second ? 2 : elapsed >= first ? 1 : 0;
 }
 // a level every 20 minutes of a one-day cycle; a longer cycle grows slower so it ends at the same level
 static inline uint16_t dailyLevelFloor(uint32_t secs, uint8_t cycle = 1) {
