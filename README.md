@@ -62,7 +62,9 @@ and installed straight from your browser.
 ### Steps
 1. **Print the case** from [MakerWorld](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi).
 2. **Install the firmware**: open the **[web installer](https://botero50.github.io/TamaPoke/web/)** in Chrome or Edge on a computer, plug the board in and press **Install TamaPoke**. No Arduino and no drivers.
-3. **Load the sprites** onto the microSD from the same page (Kanto is enough to start), then restart.
+3. **Load the sprites** onto the microSD from the same page (Kanto is enough to start), then restart. The page
+   downloads them from [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab) on your own computer and converts
+   them for the board, so it needs internet and takes a few minutes per region; this repo does not host them.
 4. **Optional: Wi-Fi.** On the same page, enter your 2.4 GHz network, so the clock sets itself and the sky shows the real weather.
 5. **Assemble** the board into the ball, following the MakerWorld page.
 

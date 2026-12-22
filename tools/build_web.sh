@@ -93,9 +93,7 @@ PYEOF
 echo "Checking the installer cannot erase a save..."
 python3 tools/check_installer.py || { echo "installer would wipe saves -- refusing"; exit 1; }
 
-if ls tools/sdcard/mons/*.bin >/dev/null 2>&1; then
-  echo "Packing sprites..."
-  python3 tools/pack_bundle.py
-else
-  echo "No local sprites in tools/sdcard/mons; keeping the committed web/sprites-*.pak"
-fi
+# The Pokemon sprite packs (kanto..alola, mega) are NOT built or hosted any more: the installer
+# downloads each sprite from PMD SpriteCollab in the browser and converts it itself
+# (web/spritecollab.js). Only the packs of our own art (habitats, scenery) stay in web/.
+echo "Sprites: nothing to pack here (the installer builds them from SpriteCollab)"
