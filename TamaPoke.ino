@@ -884,29 +884,27 @@ struct Btn {
 // can draw it (0 apple, 1 blueberry, 2 pear, 3 candy). Not saved.
 static uint8_t eatItem = 0;
 
-#define BTN_COUNT 6
+#define BTN_COUNT 5
 // Referred to by NAME, never by literal index. Removing the ball icon shifted
 // every index by one and drawButtons() still had `i != 2` meaning LIGHT -- which
 // silently made the BATH button the one that wakes the pet.
 #define BTN_FOOD  0
 #define BTN_LIGHT 1
 #define BTN_BATH  2
-#define BTN_TRAIN 3
+#define BTN_PLAY  3   // joy: every game, by category (training, fun, the arcade). It replaced the separate train button
 #define BTN_MAP   4   // phase 28: the map left its floating spot on the right for the row
-#define BTN_PLAY  5   // joy: the games list on its Fun page. It is last in the table only so older indices stay put; it sits 4th on screen
-// Six round buttons 55 px apart on a shallow curve, each ringed by a gauge. There is no panel behind them any
-// more: the scenery runs to the bottom edge. The ring of the outer ones still lies inside the round panel
-// (centre distance 198 + ring 27 < 229). Left to right: food, light, bath, joy, train, map.
+// Five round buttons 62 px apart on a shallow curve, all but the map ringed by a gauge. There is no panel behind
+// them any more: the scenery runs to the bottom edge. The ring of the outer ones still lies inside the round panel
+// (centre distance 192 + ring 27 < 229). Left to right: food, light, bath, joy, map.
 Btn buttons[BTN_COUNT] = {
-  { 96, 376, SPR_ICON_FOOD },     // eat
-  { 151, 396, SPR_ICON_LIGHT },   // light
-  { 206, 410, SPR_ICON_CLEAN },   // bath
-  { 316, 396, SPR_ICON_TRAIN },   // train
-  { 371, 376, SPR_PLACE_MAP },    // the map: places to go
-  { 261, 410, SPR_ICON_PLAY },    // joy
+  { 109, 380, SPR_ICON_FOOD },    // eat
+  { 171, 402, SPR_ICON_LIGHT },   // light
+  { 233, 410, SPR_ICON_CLEAN },   // bath
+  { 295, 402, SPR_ICON_PLAY },    // joy: the games
+  { 357, 380, SPR_PLACE_MAP },    // the map: places to go
 };
 #define BTN_HALF 22  // the round tile is 20 px in radius; the gauge ring sits just outside it
-#define BTN_HIT 27   // touch radius: half the spacing, so neighbours never share a tap
+#define BTN_HIT 31   // touch radius: half the spacing, so neighbours never share a tap
 
 // egg cracks ('k' pixels over the sprite)
 static const uint8_t CRACK1[][2] = { {15,8},{16,9},{15,10} };
@@ -2998,8 +2996,7 @@ void onTap(int16_t x, int16_t y) {
       else if (i == BTN_LIGHT) { if (pet.sleeping) pet.toggleLight(); else sleepOpen = true; }
       else if (i == BTN_BATH) bathOpen = true;
       else if (i == BTN_MAP) mapOpen = true;
-      else if (i == BTN_PLAY) { if (!fpBlockedBySick()) fpMenuCat = 5; }   // the Fun games list (FP_CAT_FUN + 1, defined further down)
-      else if (!fpBlockedBySick()) trainOpen = true;
+      else if (!fpBlockedBySick()) trainOpen = true;   // BTN_PLAY: the games, by category
       return;
     }
   }
@@ -10497,7 +10494,7 @@ static void drawGauge(int cx, int cy, uint8_t val) {
   for (int k = 0; k < lit; k++) gfx->fillCircle(cx + (int)lroundf(R * C[k]), cy + (int)lroundf(R * S[k]), 2, fill);
 }
 
-// The stat a button's ring shows, or -1 for none (train and the map have no ring).
+// The stat a button's ring shows, or -1 for none (the map has no ring).
 static int buttonGauge(int i) {
   return i == BTN_FOOD ? pet.fullness : i == BTN_LIGHT ? pet.energy : i == BTN_BATH ? pet.hygiene : i == BTN_PLAY ? pet.joy : -1;
 }
@@ -10506,9 +10503,9 @@ void drawButtons() {
   // Soft pastel disc per icon (indexed by BTN_*), a darker ring of the same hue and a drop shadow, so the
   // row reads as raised buttons; the gauge ring round it shows the matching stat.
   const uint16_t tint[BTN_COUNT]   = { C565(255, 230, 224), C565(255, 244, 204),
-                                       C565(220, 238, 255), C565(226, 232, 248), C565(222, 244, 222), C565(255, 226, 240) };
+                                       C565(220, 238, 255), C565(255, 226, 240), C565(222, 244, 222) };
   const uint16_t accent[BTN_COUNT] = { C565(232, 110, 96), C565(232, 180, 60),
-                                       C565(90, 160, 220), C565(110, 128, 190), C565(90, 170, 100), C565(226, 100, 150) };
+                                       C565(90, 160, 220), C565(226, 100, 150), C565(90, 170, 100) };
   for (int i = 0; i < BTN_COUNT; i++) {
     bool off = uiButtonDisabled(i);   // asleep only LIGHT works
     const int cx = buttons[i].cx, cy = buttons[i].cy;
