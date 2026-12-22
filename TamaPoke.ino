@@ -2705,7 +2705,7 @@ void onTap(int16_t x, int16_t y) {
     if (playerPage == 0 && x > CX - 40 && x < CX + 40 && y > 70 && y < 146) {
       pet.avatar = (uint8_t)((pet.avatar + 1) % AVATAR_COUNT);
       pet.flushSave();
-      sfxPlay(SFX_TAP);
+      audioCry((int16_t)(1000 + pet.avatar));   // each trainer has its own jingle (cries.h)
       return;
     }
     playerOpen = false;

@@ -263,7 +263,7 @@ touch them.
 Original project: [socquique/TamaPoke](https://github.com/socquique/TamaPoke) by
 Quique Tortosa. Code also taken from the fork
 [DylanPDao/TamaPoke](https://github.com/DylanPDao/TamaPoke) by Dylan Dao.
-UI font: Fredoka (SIL OFL 1.1). Cries: pret/pokered and pret/pokecrystal.
+UI font: Fredoka (SIL OFL 1.1). Cries, avatars and battle backdrops: made for this project.
 All sprites: [PMD SpriteCollab](https://github.com/PMDCollab/SpriteCollab)
 (community, CC BY-NC). Base stats: [PokéAPI](https://pokeapi.co). Pokémon is a ™ of
 Nintendo / Game Freak / The Pokémon Company. Non-commercial, personal-use project.
