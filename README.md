@@ -99,9 +99,9 @@ Built on crenberries428's 3.14, all in 8 languages:
 
 ## Screens
 
-All shots are straight off the 466x466 round panel, rendered headlessly by the
-emulator (`tools/emu/tamapoke-emu --shot <name>`), so they are exactly what the
-hardware draws.
+All shots are the 2.06 watch layout (410x502 glass), rendered headlessly by the
+emulator with the real animated sprites and the Backgrounds pack from the SD card, so they are what the
+hardware draws. The ball uses the same screens on its round 466x466 panel.
 
 ### The Fun Pack
 
@@ -129,13 +129,13 @@ hardware draws.
 
 The seven landscapes are painted pictures now, animated (petals, leaves, fireflies, embers, snow, dust, birds) and dimmed at night. The first photo is the real 2.06 watch.
 
-| <img src="docs/funpack/screens/watch_meadow.jpg" width="240"> | <img src="docs/funpack/screens/biome_beach.png" width="240"> | <img src="docs/funpack/screens/biome_forest.png" width="240"> |
+| <img src="docs/funpack/screens/watch_meadow.jpg" width="240"> | <img src="docs/screens/biome_beach_day.png" width="240"> | <img src="docs/screens/biome_forest_day.png" width="240"> |
 |---|---|---|
 | **Meadow, on the watch** | **Beach** | **Forest** |
-| <img src="docs/funpack/screens/biome_volcano.png" width="240"> | <img src="docs/funpack/screens/biome_mountain.png" width="240"> | <img src="docs/funpack/screens/biome_snow.png" width="240"> |
+| <img src="docs/screens/biome_volcano_day.png" width="240"> | <img src="docs/screens/biome_mountain_day.png" width="240"> | <img src="docs/screens/biome_snow_day.png" width="240"> |
 | **Volcano** | **Mountain** | **Snow** |
 
-| <img src="docs/funpack/screens/biome_graveyard.png" width="240"> |
+| <img src="docs/screens/biome_graveyard_day.png" width="240"> |
 |---|
 | **Graveyard** |
 
