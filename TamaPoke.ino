@@ -320,7 +320,7 @@ bool clockDateEdited = false;                  // a date button was pressed: OK 
 // settings pages, swiped left/right
 enum { SET_TIME, SET_VOLUME, SET_BRIGHT, SET_LANG, SET_ALARM, SET_PARENT, SET_CARE, SET_MODE, SET_REGIONS, SET_ABOUT,
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
-       SET_CHARGE,    // watch: the charge current (its 400 mAh battery); the ball keeps the chip's own value
+       SET_CHARGE,    // watch: the charge current (100..1000 mA); the ball keeps the chip's own value
 #endif
        SET_PAGES };
 uint8_t gChargeSet = 0;        // charge current in hundreds of mA the owner picked, 0 = never touched (saved under "chg")
@@ -14622,7 +14622,7 @@ void modePageTap(int16_t x, int16_t y) {
 }
 
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
-// The charge current page: one row that steps 100 / 200 / 300 / 400 mA, and the warning that goes with it.
+// The charge current page: one row that steps 100 ... 1000 mA, and the warning that goes with it.
 void renderChargePage() {
   settingsTitle(T(S_CHG_TITLE));
   const int y = PAR_ROW_Y(0);

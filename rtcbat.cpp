@@ -161,6 +161,11 @@ int batChargeMa() {
     case XPOWERS_AXP2101_CHG_CUR_300MA: return 300;
     case XPOWERS_AXP2101_CHG_CUR_400MA: return 400;
     case XPOWERS_AXP2101_CHG_CUR_500MA: return 500;
+    case XPOWERS_AXP2101_CHG_CUR_600MA: return 600;
+    case XPOWERS_AXP2101_CHG_CUR_700MA: return 700;
+    case XPOWERS_AXP2101_CHG_CUR_800MA: return 800;
+    case XPOWERS_AXP2101_CHG_CUR_900MA: return 900;
+    case XPOWERS_AXP2101_CHG_CUR_1000MA: return 1000;
     default: return 0;
   }
 }
@@ -173,6 +178,12 @@ bool batSetChargeMa(int ma) {
     case 200: opt = XPOWERS_AXP2101_CHG_CUR_200MA; break;
     case 300: opt = XPOWERS_AXP2101_CHG_CUR_300MA; break;
     case 400: opt = XPOWERS_AXP2101_CHG_CUR_400MA; break;
+    case 500: opt = XPOWERS_AXP2101_CHG_CUR_500MA; break;
+    case 600: opt = XPOWERS_AXP2101_CHG_CUR_600MA; break;
+    case 700: opt = XPOWERS_AXP2101_CHG_CUR_700MA; break;
+    case 800: opt = XPOWERS_AXP2101_CHG_CUR_800MA; break;
+    case 900: opt = XPOWERS_AXP2101_CHG_CUR_900MA; break;
+    case 1000: opt = XPOWERS_AXP2101_CHG_CUR_1000MA; break;
     default: return false;
   }
   i2cLock();

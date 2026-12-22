@@ -1,8 +1,9 @@
 #pragma once
 // Charge current choices for the watch's battery (AXP2101). The owner picks one in Settings; 0 means "never
-// touched": the chip keeps its own default. 400 mA is the top because the watch's battery is 400 mAh (1C).
+// touched": the chip keeps its own default. 1000 mA is the top because that is the most the AXP2101 can do; the owner must
+// pick one that fits their battery (the stock watch battery is 400 mAh, so 400 mA is 1C).
 #define CHARGE_MIN_MA 100
-#define CHARGE_MAX_MA 400
+#define CHARGE_MAX_MA 1000
 #define CHARGE_STEP_MA 100
 
 // the next choice up from what the chip does now, wrapping to the lowest after the top

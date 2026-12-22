@@ -95,7 +95,7 @@ Built on crenberries428's 3.14, all in 8 languages:
 - **Family features**: a homework timer, a math quiz, chores, a piggy bank, an alarm, a diary, and parent limits for bedtime and games.
 - **Events**: birthdays, Easter, summer, Halloween, winter, weekly story quests and daily mail.
 - **Arcade night**: tickets from the games, a prize counter with exclusive prizes, weekly records and bronze/silver/gold badges.
-- **Charge current (watch)**: a Settings page that steps the charger between 100, 200, 300 and 400 mA (the watch's battery is 400 mAh, so 400 mA is the top). Until you pick one the chip keeps its own value. Never choose more mA than your battery's mAh: faster charging warms the battery.
+- **Charge current (watch)**: a Settings page that steps the charger from 100 up to 1000 mA in steps of 100 (1000 mA is the most the charger chip can do; the stock watch battery is 400 mAh, so pick one that suits yours). Until you pick one the chip keeps its own default, 200 mA. Never choose more mA than your battery's mAh: faster charging warms the battery.
 
 ## Screens
 

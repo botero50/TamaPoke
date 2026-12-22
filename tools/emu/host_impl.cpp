@@ -153,7 +153,7 @@ int batSmoothMv() { return 3950; }
 bool batCharging() { return false; }
 int g_emuChargeMa = 200;   // the stubbed PMU's charge current
 int batChargeMa() { return g_emuChargeMa; }
-bool batSetChargeMa(int ma) { if (ma < 100 || ma > 400 || ma % 100) return false; g_emuChargeMa = ma; return true; }
+bool batSetChargeMa(int ma) { if (ma < 100 || ma > 1000 || ma % 100) return false; g_emuChargeMa = ma; return true; }
 int batLogCount() { return 0; }
 bool batLogGet(int, uint16_t *, uint16_t *, uint8_t *, uint8_t *, uint8_t *, uint8_t *) { return false; }
 bool g_emuUsb = false;   // tests set it: the standby clock and self-care need USB power
