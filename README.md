@@ -125,6 +125,20 @@ hardware draws.
 |---|---|---|
 | <img src="docs/funpack/screens/room.png" width="240"> | <img src="docs/funpack/screens/kitchen.png" width="240"> | <img src="docs/funpack/screens/beach.png" width="240"> |
 
+### Painted biomes (v1.71)
+
+The seven landscapes are painted pictures now, animated (petals, leaves, fireflies, embers, snow, dust, birds) and dimmed at night. The first photo is the real 2.06 watch.
+
+| <img src="docs/funpack/screens/watch_meadow.jpg" width="240"> | <img src="docs/funpack/screens/biome_beach.png" width="240"> | <img src="docs/funpack/screens/biome_forest.png" width="240"> |
+|---|---|---|
+| **Meadow, on the watch** | **Beach** | **Forest** |
+| <img src="docs/funpack/screens/biome_volcano.png" width="240"> | <img src="docs/funpack/screens/biome_mountain.png" width="240"> | <img src="docs/funpack/screens/biome_snow.png" width="240"> |
+| **Volcano** | **Mountain** | **Snow** |
+
+| <img src="docs/funpack/screens/biome_graveyard.png" width="240"> |
+|---|
+| **Graveyard** |
+
 In the emulator the creature is drawn with the built-in sprite; on the ball it is the
 animated one from the microSD.
 
