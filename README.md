@@ -281,5 +281,11 @@ Standby clock and self-care on USB follow ideas from the fork
   ([MakerWorld #839922](https://makerworld.com/es/models/839922-pokeball)),
   licensed **CC BY-NC-SA**, and shared here under the same terms.
 
-This is an unofficial fan project, not affiliated with or endorsed by Nintendo.
+This is an unofficial fan project, not affiliated with or endorsed by Nintendo, Game Freak,
+Creatures or The Pokémon Company. It is free, has no ads or donations, and is made for fun.
+Pokémon names and creatures belong to their owners.
+
+**Rights holders:** if you own something shown or distributed here and want it removed, open an
+issue at <https://github.com/botero50/TamaPoke/issues> titled "Takedown" saying what and where.
+It will be taken down promptly, without argument.
 
