@@ -831,10 +831,7 @@ forever. A real radio is asynchronous and might have hidden this until two
 devices with a fast link met. State is now set before sending, and that ordering
 matters anywhere `put()` can re-enter.
 
-**D. Licensing, before this repo goes public.** `CREDITS.md` records that the
-twelve battle backgrounds in `tools/backs/` have **no established provenance**.
-Everything else is accounted for (PMD sprites CC BY-NC, badges CC BY 3.0). Either
-confirm their licence or replace them.
+**D. Licensing.** The twelve biome battle backdrops are generated for this project (`tools/make_battle_backs.py`, see `CREDITS.md`) and the avatars are drawn by hand; the PMD sprites are CC BY-NC and the badges CC BY 3.0.
 
 
 0. ~~Fight UI polish~~ **done**. HP plates carry the `HP` label and your own

@@ -113,10 +113,7 @@ rather than `cries.h`; it needs only `curl`.
 `tools/backs/*.png` — twelve 240x112 scenes, one day and one night per biome,
 packed into `backs.h` by `tools/gen_backs.py`.
 
-**Provenance not established.** These were supplied for the project rather than
-sourced by it. Before this repo goes public, confirm where they came from and
-under what licence, the same way the PMD sprites are accounted for above — and
-replace them if that cannot be answered.
+Generated for this project with ComfyUI (Z-Image Turbo, pixel-art prompts, no characters): one daylight picture per biome in `tools/assets/backs/`, shrunk and palette-reduced by `tools/make_battle_backs.py`; the night versions are a tint of the day ones. Original work, no game art.
 
 `tools/backs/ARENA *.png` are the eight gym arenas, drawn by code in
 `tools/gen_arenas.py` (from tubiana's fork, MIT, see above).
