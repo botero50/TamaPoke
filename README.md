@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://botero50.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v3.14--funpack.89-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v3.14--funpack.90-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-8-FFCB05)
 [![Stars](https://img.shields.io/github/stars/botero50/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/botero50/TamaPoke/stargazers)
@@ -77,7 +77,7 @@ On the [installer page](https://botero50.github.io/TamaPoke/web/), press **💾 
 Built on crenberries428's 3.14, all in 8 languages:
 
 - **37 minigames** in six categories: Strength, Speed, Defence, Brain, Fun and Arcade. They get harder as the score climbs.
-- **Every Pokemon arrives in its own habitat** (the free "Default background", 36 painted places: savanna, sea, deep sea, river, lake, sky, cave, volcano, snow and more), plus 10 painted spooky sceneries and 2 Christmas ones (fireworks, a tree with twinkling lights) in the shop. Load "Backgrounds" on the SD card from the web installer.
+- **Every Pokemon arrives in its own habitat** (the free "Default background", 36 painted places: savanna, sea, deep sea, river, lake, sky, cave, volcano, snow and more), plus 10 painted spooky sceneries and 2 Christmas ones (fireworks, a tree with twinkling lights) in the shop. The seven biome landscapes (meadow, beach, forest, volcano, mountain, snow, graveyard) are painted pictures too, with their own moving effects (petals, leaves, fireflies, embers, snow, dust, birds) and dimmed at night; without the pack the drawn scenery stays. The creature walks over the whole ground, sideways and in depth, and gets smaller as it goes towards the horizon. Load "Backgrounds" on the SD card from the web installer.
 - **They just grow up**: no evolve button, a Pokemon evolves by itself when its time comes. A new game starts in One a day, a new egg every day (Settings can change it).
 - **Regions**: Settings has a switch per region, to choose which ones eggs, trips and visitors come from.
 - **Care with real moods**: food (buy a meal right from the food menu), three levels of clean (a quick shower, a sponge game, a bubble bath), **a broom for the poop**, brushing teeth, medicine, colds, stomachaches, boredom and wishes.
@@ -95,6 +95,7 @@ Built on crenberries428's 3.14, all in 8 languages:
 - **Family features**: a homework timer, a math quiz, chores, a piggy bank, an alarm, a diary, and parent limits for bedtime and games.
 - **Events**: birthdays, Easter, summer, Halloween, winter, weekly story quests and daily mail.
 - **Arcade night**: tickets from the games, a prize counter with exclusive prizes, weekly records and bronze/silver/gold badges.
+- **Charge current (watch)**: a Settings page that steps the charger between 100, 200, 300 and 400 mA (the watch's battery is 400 mAh, so 400 mA is the top). Until you pick one the chip keeps its own value. Never choose more mA than your battery's mAh: faster charging warms the battery.
 
 ## Screens
 
