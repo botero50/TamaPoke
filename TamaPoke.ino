@@ -1379,16 +1379,16 @@ void loop() {
   {
     const bool usb = usbPresent();
     const uint32_t idle = msSince(now, lastInteract);
-    StandbyCtx sc = { usb, !screenOff, uiCurrentScreen() == SCR_MAIN,
+    StandbyCtx sc = { usb, !screenOff, uiCurrentScreen() == SCR_MAIN || (gDesk && uiCurrentScreen() == SCR_LEARN),   // on a desk a move to learn waits
                       pet.ceremony || pet.evolving() || alarmRinging || pet.awaitingStarter() ||
-                      pet.isEgg() || pet.hasLearnOffer(),
+                      pet.isEgg() || (pet.hasLearnOffer() && !gDesk),
                       idle };
     DeskCtx dc = { gDesk, usb, !screenOff, uiCurrentScreen() == SCR_MAIN || uiCurrentScreen() == SCR_LEARN,
                    pet.ceremony || pet.evolving() || alarmRinging || pet.awaitingStarter(), sceneHour(), idle };
-    gDeskOn = deskDue(dc);
+    gStandbyOn = gStandbyClock && standbyDue(sc);     // the clock first, on a desk too: the pet stays in view if it is switched off
+    gDeskOn = !gStandbyOn && deskDue(dc);
     if (gDeskOn) { int sx, sy; standbyShift(pet.lastSeenEpoch / 60, sx, sy); gShiftX = (int8_t)sx; gShiftY = (int8_t)sy; }   // nothing stays lit in one place
     else gShiftX = gShiftY = 0;
-    gStandbyOn = gStandbyClock && !gDeskOn && standbyDue(sc);   // by day the desk keeps the pet in view instead of the clock
     pet.setPlugged(selfCareDue(usb, idle));
 
     // On battery and untouched the screen goes off by itself, like a short PWR press (the steps
@@ -14704,7 +14704,10 @@ void renderDeskPage() {
     gfx->drawCircle(PAR_ROW_X + PAR_ROW_W - 20, y + 22, 3, c);   // the degree sign, which the font lacks
     gfx->drawCircle(PAR_ROW_X + PAR_ROW_W - 20, y + 22, 4, c);
   }
-  uiTextFit(UIF_TINY, CX, 276, T(S_DESK_HINT1), UI_INK, 1, 310);
+  char h[64];
+  if (gStandbyClock) snprintf(h, sizeof(h), "%s: %s", T(S_STBY_CLOCK), T(S_SND_ON));   // what shows when it is left alone: the clock...
+  else snprintf(h, sizeof(h), "%s", T(S_DESK_HINT1));                                 // ...or the pet
+  uiTextFit(UIF_TINY, CX, 276, h, UI_INK, 1, 310);
   uiTextFit(UIF_TINY, CX, 298, T(S_DESK_HINT2), UI_INK, 1, 310);
 }
 

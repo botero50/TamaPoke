@@ -105,18 +105,24 @@ int main() {
   tapDesign(233, 216, t);
   { Preferences p; p.begin("tamapoke", true); ck(gDesk && pet.deskMode && p.getUChar("dsk", 9) == 1, "and on again, saved"); p.end(); }
 
-  fresh();
-  at(80000); ck(!gDeskOn && !gStandbyOn, "just used: the normal screen");
-  at(95000); ck(gDeskOn && !gStandbyOn, "left alone on USB by day: the pet, not the clock");
+  // both switched on, as it comes from the factory: the clock wins, on a desk too
+  gStandbyClock = 1; fresh();
+  at(95000); ck(gStandbyOn && !gDeskOn, "left alone by day with the standby clock on: the clock");
+  at(400000); ck(gStandbyOn && !gDeskOn && !screenOff, "and it stays");
+  { uint32_t w = 400100; tapDesign(233, 240, w); ck(!gStandbyOn && !gDeskOn && dimStage == 0, "a touch brings the pet back"); }
+  // the clock switched off: the pet stays in view
+  gStandbyClock = 0; fresh();
+  at(80000); ck(!gDeskOn && !gStandbyOn, "just used, clock off: the normal screen");
+  at(95000); ck(gDeskOn && !gStandbyOn, "left alone on USB by day with the clock off: the pet");
   at(400000); ck(gDeskOn && !screenOff && panel->brightness == DESK_BRIGHT_MAX, "still in view, at a gentle brightness");
   { int8_t x0 = gShiftX, y0 = gShiftY; bool moved = false; for (int m = 1; m < 4; m++) { emuSetMillis(T0 + 400100 + m); pet.lastSeenEpoch = DAY + hour * 3600UL + m * 60; loop(); moved = moved || gShiftX != x0 || gShiftY != y0; } ck(moved, "and it moves a little every minute"); }
-  hour = 21; at(500000); ck(!gDeskOn && gStandbyOn && !gShiftX && !gShiftY, "at night the clock");
+  hour = 21; at(500000); ck(!gDeskOn && !gShiftX && !gShiftY, "at night the desk gives way");
   hour = 8; at(600000); ck(gDeskOn, "the pet again in the morning");
   fresh(); g_emuUsb = false; at(100000); ck(!gDeskOn, "on battery it saves power as always"); g_emuUsb = true;
   gStandbyClock = 1; gDesk = false; fresh(); at(95000); while (pet.hasLearnOffer()) pet.declineLearn(); at(95100); ck(gStandbyOn && !gDeskOn, "with desk mode off nothing changes");
 
   // a touch only wakes it
-  gDesk = true; fresh(); at(95000); t = 95100; tapDesign(233, 240, t);
+  gDesk = true; gStandbyClock = 0; fresh(); at(95000); t = 95100; tapDesign(233, 240, t);
   ck(!gDeskOn && dimStage == 0, "a touch brings the buttons back");
 
   // games and care as steps
