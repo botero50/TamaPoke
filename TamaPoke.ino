@@ -46,6 +46,7 @@
 #include "charge.h"
 #include "depth.h"
 #include "wifisync.h"
+#include "statusserver.h"
 #include "weather.h"
 #include "standby.h"
 #include "clockdate.h"
@@ -1287,7 +1288,8 @@ void loop() {
     linkNowPoll();
     lan.tick(now);
   }
-  wifiTick(now, lan.live() || linkNowUp());
+  wifiTick(now, lan.live() || linkNowUp() || statusServerRunning());
+  statusServerPoll(now, lan.live() || linkNowUp());  // optional, off by default (STATUSON)
   {
     uint32_t le;
     if (wifiTakeTime(&le)) {
@@ -1812,6 +1814,8 @@ void handleSerial() {
     Serial.println("DONE");
   } else if (line == "WIFISYNC") {
     wifiSyncNow();
+    Serial.println("DONE");
+  } else if (statusSerialCommand(line.c_str())) {
     Serial.println("DONE");
   } else if (line.startsWith("TZ ")) {        // minutes east of UTC
     wifiSetTz((int16_t)line.substring(3).toInt());
@@ -8656,7 +8660,7 @@ static void lanOffer(bool host) {
     linkMonFrom(m, btlSquad[i]);
     lan.addMon(m);
   }
-  if (wifiBusy() || !linkNowBegin(&lan)) {   // no radio (or a Wi-Fi sync has it): say so rather than hanging
+  if (wifiBusy() || statusServerRunning() || !linkNowBegin(&lan)) {   // no radio (or a Wi-Fi sync has it): say so rather than hanging
     lan.state = LINK_REFUSED;
     return;
   }
