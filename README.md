@@ -98,6 +98,10 @@ Built on crenberries428's 3.14, all in 8 languages:
 - **Events**: birthdays, Easter, summer, Halloween, winter, weekly story quests and daily mail.
 - **Arcade night**: tickets from the games, a prize counter with exclusive prizes, weekly records and bronze/silver/gold badges.
 - **Charge current (watch)**: a Settings page that steps the charger from 100 up to 1000 mA in steps of 100 (1000 mA is the most the charger chip can do; the stock watch battery is 400 mAh, so pick one that suits yours). Until you pick one the chip keeps its own default, 200 mA. Never choose more mA than your battery's mAh: faster charging warms the battery.
+- **Desk mode (on by default)**: Settings > Desk. A TamaPoke that stays plugged in and untouched for 90 seconds, between 6:00 and 20:00, keeps the pet in view instead of showing the standby clock: no buttons, a gentler brightness, and the picture moves a few pixels every minute so nothing burns in. A touch brings the buttons back. Nobody has to walk: a game counts as 500 steps, a meal or brushed teeth as 150 and a bath as 300, up to 10,000 a day, so they move the gyms, the routes and the step missions on like real steps. Switch it off on the same page.
+- **Turn screen**: the same Desk page turns the picture 0, 90, 180 or 270 degrees for a stand that needs the cable on another side. Touch and the tilt games turn with it. The watch is not square, so it only turns upside down.
+- **Class mode**: Settings > Class, for a device that children share. No sound at all (not even the alarm, which still shows), and the settings and letting a pet go are locked behind four digits the teacher picks. The same four turn it off; the code is never part of a backup. Forgot it? The installer has an **Unlock class mode** button (or type `CLASS OFF` on the serial console).
+- **Every game cheers it up**: playing any game, even badly, fills the joy ring a little, and a better round fills it more; the Stadium gives joy for silver and bronze too, not only gold.
 
 ## Screens
 
@@ -230,7 +234,7 @@ way. Same reasoning that makes Hoenn Emerald throughout.
 
 ### Settings
 
-Tap the name, then **Settings**. It is five swipeable pages (Time, Volume, Brightness, Language, About); swipe
+Tap the name, then **Settings**. It is swipeable pages (Time, Volume, Brightness, Language, ... Desk, Class, About); swipe
 left/right to move between them, and the dots show where you are. Only the clock
 needs **OK** to apply; sound, brightness and language take effect the moment you
 touch them.

@@ -34,6 +34,8 @@
 #include "arcade.h"
 #include "badges.h"
 #include "avatars.h"
+#include "desk.h"
+#include "turn.h"
 #include "cjk.h"
 #include <stdarg.h>
 #include "party.h"
@@ -75,6 +77,7 @@ Arduino_CO5300 *panel = new Arduino_CO5300(
 // Framebuffer completo en PSRAM: dibujamos todo y hacemos flush() (sin parpadeo)
 // Canvas that also draws UTF-8 text (zh/ko): ASCII still goes through the stock
 // 5x7 font, everything else from the generated 12x12 table in cjkfont.h.
+static const int GLASS_W = PANEL_W, GLASS_H = PANEL_H;   // the real panel; further down PANEL_W is also a menu width
 #ifndef TP_EMU_CANVAS   // the emulator's stub canvas does this in print() itself
 class TpCanvas : public Arduino_Canvas {
 public:
@@ -167,10 +170,27 @@ public:
     topPrep = botPrep = false;
     const int x0 = winX0(WIDTH, PANEL_W);
     for (int y = 0; y < PANEL_H; y++) memcpy(glass + (size_t)y * PANEL_W, base + (size_t)y * WIDTH + x0, (size_t)PANEL_W * 2);
-    _output->draw16bitRGBBitmap(0, 0, glass, PANEL_W, PANEL_H);
+    sendTurned(glass, PANEL_W, PANEL_H);
+  }
+#else
+  void flush(bool force_flush = false) override {
+    if (_output) sendTurned(_framebuffer, WIDTH, HEIGHT);
   }
 #endif
 private:
+  // Sends the finished picture, turned and moved as asked (turn.h). The strip lives in the chip's own memory:
+  // turning inside PSRAM would cost far more time.
+  void sendTurned(uint16_t *px, int w, int h) {
+    const uint8_t t = turnValid(gTurn, w, h);
+    if ((t || gShiftX || gShiftY) && !strip) strip = (uint16_t *)heap_caps_malloc((size_t)w * TURN_STRIP * 2, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if ((!t && !gShiftX && !gShiftY) || !strip) { _output->draw16bitRGBBitmap(0, 0, px, w, h); return; }
+    for (int y = 0; y < h; y += TURN_STRIP) {
+      const int n = h - y < TURN_STRIP ? h - y : TURN_STRIP;
+      turnStrip(px, w, h, t, gShiftX, gShiftY, y, n, strip);
+      _output->draw16bitRGBBitmap(0, y, strip, w, n);
+    }
+  }
+  uint16_t *strip = nullptr;
   CjkState cjk;
 #ifdef TP_BOARD_206
   uint16_t *glass = nullptr, *base = nullptr;
@@ -318,11 +338,17 @@ int clockY = 2026, clockMo = 1, clockD = 1;   // the date being edited
 bool clockDateMode = false;                    // the time page is showing the date
 bool clockDateEdited = false;                  // a date button was pressed: OK applies the date too
 // settings pages, swiped left/right
-enum { SET_TIME, SET_VOLUME, SET_BRIGHT, SET_LANG, SET_ALARM, SET_PARENT, SET_CARE, SET_MODE, SET_REGIONS, SET_ABOUT,
+enum { SET_TIME, SET_VOLUME, SET_BRIGHT, SET_LANG, SET_ALARM, SET_PARENT, SET_CARE, SET_MODE, SET_REGIONS, SET_DESK, SET_CLASS, SET_ABOUT,
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
        SET_CHARGE,    // watch: the charge current (100..1000 mA); the ball keeps the chip's own value
 #endif
        SET_PAGES };
+bool gDesk = true;              // desk mode, ON by default (saved under "dsk"): plugged in and untouched by day, the pet stays in view
+uint16_t gClassCode = 0;        // class mode: the teacher's 4 digits + 1, 0 = off (saved under "cls", never in a backup)
+bool gClassMode = false;        // class mode: no sound at all, settings and letting go locked behind the code
+uint8_t classPad = 0;           // the keypad on the class page: 0 closed, 1 choosing the code, 2 asking for it
+char classTyped[5] = "";
+bool gDeskOn = false;           // plugged in and untouched in desk mode: only the pet and its place show
 uint8_t gChargeSet = 0;        // charge current in hundreds of mA the owner picked, 0 = never touched (saved under "chg")
 uint8_t gBright = 7;           // screen brightness 1..10, saved under "bri"
 uint8_t gSaverMode = BSM_AUTO;   // battery saver: auto (saves at 20 % and 10 %), off, always; saved under "bsm"
@@ -1140,6 +1166,9 @@ void setup() {
     gScreenOffSaver = bp.getUChar("sos", 1) ? 1 : 0;
     gScreenTimeout = bp.getUChar("sto", gScreenTimeout); if (gScreenTimeout >= STO_COUNT) gScreenTimeout = 0;
     gStandbyClock = bp.getUChar("sbc", gStandbyClock) ? 1 : 0;
+    gDesk = bp.getUChar("dsk", 1) != 0; pet.deskMode = gDesk;
+    gClassCode = bp.getUShort("cls", 0); if (gClassCode > 10000) gClassCode = 0; gClassMode = gClassCode != 0;
+    gTurn = turnValid(bp.getUChar("trn", 0), GLASS_W, GLASS_H);
     gChargeSet = bp.getUChar("chg", 0); if (gChargeSet > CHARGE_MAX_MA / CHARGE_STEP_MA) gChargeSet = 0;
     { char dn[24] = "", dm[64] = ""; bp.getString("ddn", dn, sizeof(dn)); bp.getString("ddm", dm, sizeof(dm)); dedSet(dn, dm); }
     gSaverMode = bp.getUChar("bsm", BSM_AUTO); if (gSaverMode > BSM_ALWAYS) gSaverMode = BSM_AUTO;
@@ -1244,7 +1273,8 @@ void loop() {
       gWalkRun = (gLastStepMs && now - gLastStepMs < 1500) ? (uint8_t)min(250, (int)gWalkRun + (int)got) : (uint8_t)min(250, (int)got);
       gLastStepMs = now;
     }
-    gAccX = acc[(na - 1) * 3]; gAccY = acc[(na - 1) * 3 + 1]; gAccZ = acc[(na - 1) * 3 + 2];
+    { float tx, ty; turnVec(turnValid(gTurn, GLASS_W, GLASS_H), -acc[(na - 1) * 3], acc[(na - 1) * 3 + 1], tx, ty); gAccX = -tx; gAccY = ty; }   // X grows to the left of the panel
+    gAccZ = acc[(na - 1) * 3 + 2];
     gAccFresh = true;                                // the tilt games read the last sample
     if (gMotion.takeShake()) shakeToPlay(now);
   }
@@ -1287,7 +1317,7 @@ void loop() {
   handleTouch();
   handleSerial();
   ensureMon();
-  audioSetQuiet(soundQuietNow(now));
+  audioSetQuiet(gClassMode || soundQuietNow(now));
 
   // A sprite pack can arrive long after the card was mounted: the web installer
   // streams it over PUT into the FIRMWARE THAT IS ALREADY RUNNING. gRegionArt was
@@ -1353,7 +1383,12 @@ void loop() {
                       pet.ceremony || pet.evolving() || alarmRinging || pet.awaitingStarter() ||
                       pet.isEgg() || pet.hasLearnOffer(),
                       idle };
-    gStandbyOn = gStandbyClock && standbyDue(sc);
+    DeskCtx dc = { gDesk, usb, !screenOff, uiCurrentScreen() == SCR_MAIN || uiCurrentScreen() == SCR_LEARN,
+                   pet.ceremony || pet.evolving() || alarmRinging || pet.awaitingStarter(), sceneHour(), idle };
+    gDeskOn = deskDue(dc);
+    if (gDeskOn) { int sx, sy; standbyShift(pet.lastSeenEpoch / 60, sx, sy); gShiftX = (int8_t)sx; gShiftY = (int8_t)sy; }   // nothing stays lit in one place
+    else gShiftX = gShiftY = 0;
+    gStandbyOn = gStandbyClock && !gDeskOn && standbyDue(sc);   // by day the desk keeps the pet in view instead of the clock
     pet.setPlugged(selfCareDue(usb, idle));
 
     // On battery and untouched the screen goes off by itself, like a short PWR press (the steps
@@ -1483,7 +1518,7 @@ void loop() {
   uint32_t renderGap = (gameOpen || sackOpen || spdOpen || fpOpen || scrubOpen || placeScene) ? 85 : 100;
   // Nobody is watching a clock or a dimmed pet screen: draw it at 2-3 frames a second, not 10.
   if (gStandbyOn) renderGap = 500;
-  else if (dimStage >= 1 && uiCurrentScreen() == SCR_MAIN) renderGap = 300;
+  else if (dimStage >= 1 && !gDeskOn && uiCurrentScreen() == SCR_MAIN) renderGap = 300;
   renderGap = powerRenderGap(gPowerLevel, renderGap);
   if (!screenOff && now - lastRender >= renderGap) {
     lastRender = now;
@@ -1492,7 +1527,10 @@ void loop() {
     // scrubbing) left almost none before the next one began painting over the buffer
     // the previous flush was still sending: the screen flickered. Keep 55 ms clear.
     uint32_t end = millis();
-    if (end - now > renderGap - 55) lastRender = end - (renderGap - 55);
+    // A turned picture takes about 25 ms more to send, but it leaves from its own strip and is all out when
+    // flush() returns, so it needs less of that pause: the pace stays the same.
+    const uint32_t clear = turnValid(gTurn, GLASS_W, GLASS_H) ? 30 : 55;
+    if (end - now > renderGap - clear) lastRender = end - (renderGap - clear);
   }
   // Screen-off power saver. With the screen dark nothing needs the loop at 1 kHz: the
   // accelerometer task keeps its own 10 ms poll and its 128-sample queue (~2 s), so the
@@ -1576,6 +1614,7 @@ void updateBrightness(uint32_t now) {
   uint8_t target = pet.sleeping ? 25 : base;
   if (dimStage == 1) target = pet.sleeping ? 10 : (base < 60 ? base : 60);
   else if (dimStage == 2) target = gStandbyOn ? (base < 60 ? base : 60) : 8;   // the clock stays readable
+  if (gDeskOn) target = pet.sleeping ? 25 : (base < DESK_BRIGHT_MAX ? base : DESK_BRIGHT_MAX);   // kinder to a panel lit all day
   target = powerBrightCap(gPowerLevel, target);
   if (screenOff) target = 0;
   static uint8_t current = 255;
@@ -1973,6 +2012,13 @@ void handleSerial() {
       if (pet.isRegistered(i)) Serial.printf(" %d", i);
     Serial.println();
     Serial.println("DONE");
+  } else if (line.startsWith("TURN ")) {   // TURN 0|90|180|270: which way up the picture is
+    gTurn = turnValid((uint8_t)(line.substring(5).toInt() / 90), GLASS_W, GLASS_H);
+    saveScreenOffSaver();
+    Serial.println("DONE");
+  } else if (line == "CLASS OFF") {     // a forgotten code: the web installer's button sends this
+    classSet(0);
+    Serial.println("DONE");
   } else if (line == "HEALTH") {
     Serial.printf("up=%lus heap=%u min=%u sd=%d mon=%d\n",
                   (unsigned long)(millis() / 1000), ESP.getFreeHeap(),
@@ -1980,6 +2026,7 @@ void handleSerial() {
     // PSRAM is where the sprites and the framebuffer live, so a memory problem
     // shows up here long before it shows up in the heap figure above.
     Serial.printf("charge=%dmA set=%u\n", batChargeMa(), (unsigned)gChargeSet);
+    Serial.printf("desk=%d/%d turn=%u class=%d\n", gDesk, gDeskOn, (unsigned)gTurn * 90, gClassMode);
     Serial.printf("psram=%u screen=%s btlspr=%d/%d\n", (unsigned)ESP.getFreePsram(),
                   SCREEN_NAME[uiCurrentScreen() % SCR_COUNT],
                   btlPmd[0].loaded ? 1 : 0, btlPmd[1].loaded ? 1 : 0);
@@ -2068,6 +2115,7 @@ void handleTouch() {
   i2cLock();                                   // shared with the IMU task
   bool pressed = touch.getPoint(&x, &y, 1) > 0;
   i2cUnlock();
+  if (pressed) { int cx, cy; turnPoint(turnValid(gTurn, GLASS_W, GLASS_H), LCD_WIDTH, LCD_HEIGHT, x, y, cx, cy); x = (int16_t)cx; y = (int16_t)cy; }
 #ifdef TP_BOARD_206
   if (pressed) y = (int16_t)winDesignY(y, LCD_HEIGHT, uiCurrentScreen() == SCR_MAIN);   // bands and the shifted main-screen groups
 #endif
@@ -2108,7 +2156,7 @@ void handleTouch() {
     tY0 = tYl = y;
     tStart = millis();
     holdFired = false;
-    swallowGesture = (dimStage > 0) || screenOff || gStandbyOn;  // si estaba a oscuras, solo despierta
+    swallowGesture = (dimStage > 0) || screenOff || gStandbyOn || gDeskOn;  // si estaba a oscuras, solo despierta
     // ...except the moon of a sleeping pet: a dim screen there is only the night
     // dimming, and swallowing the touch made the first tap "do nothing" (the pet
     // stayed asleep and it looked stuck). The moon is the only live icon asleep.
@@ -2142,7 +2190,8 @@ void handleTouch() {
     if (!holdFired && !swallowGesture && uiCurrentScreen() == SCR_MAIN && millis() - tStart > 3000 &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && inPetZone(tX0, tY0) &&
         !pet.isEgg() && !confirmUntil && !pet.ceremony) {
-      confirmUntil = millis() + 10000;
+      if (gClassMode) fpShowToast(S_CLASS_LOCKED, UI_BAR_BAD);
+      else confirmUntil = millis() + 10000;
       holdFired = true;
     }
   } else if (wasPressed) {  // finger lifts: resolve the gesture
@@ -2285,7 +2334,7 @@ void renderMonSheet(const PartyMon &m, bool fromBox) {
   uiTextFit(UIF_SMALL, PDET_L_X + PDET_L_W / 2, PDET_BTN_Y + PDET_BTN_H / 2 + 7,
             leftLbl, leftOk ? UI_BG_DAY : 0x8410, 1, PDET_L_W - 8);
 
-  gfx->fillRoundRect(PDET_R_X, PDET_BTN_Y, PDET_R_W, PDET_BTN_H, 10, UI_BAR_BAD);
+  gfx->fillRoundRect(PDET_R_X, PDET_BTN_Y, PDET_R_W, PDET_BTN_H, 10, gClassMode ? UI_TRACK_TEXT : UI_BAR_BAD);
   gfx->drawRoundRect(PDET_R_X, PDET_BTN_Y, PDET_R_W, PDET_BTN_H, 10, UI_INK);
   uiTextFit(UIF_SMALL, PDET_R_X + PDET_R_W / 2, PDET_BTN_Y + PDET_BTN_H / 2 + 7,
             T(S_RELEASE_BTN), UI_WHITE, 1, PDET_R_W - 8);
@@ -2466,6 +2515,7 @@ void partyTap(int16_t x, int16_t y) {
       return;
     }
     if (monSheetBtn(x, y, false)) {          // RELEASE -- ask first, always
+      if (gClassMode) { fpShowToast(S_CLASS_LOCKED, UI_BAR_BAD); return; }
       releaseConfirm = true;
       sfxPlay(SFX_TAP);
       return;
@@ -2607,6 +2657,7 @@ void onSwipe(int dir) {
   if (gameOpen || spdOpen || fpOpen) return;   // the X is the only way out of a game
   if (kbOpen) return;
   if (clockOpen) {   // settings: horizontal pages, circular; OK/cancel close it
+    if (gClassMode || classPad) return;
     int p = (int)settingsPage + (dir > 0 ? -1 : 1);
     settingsPage = (uint8_t)((p + SET_PAGES) % SET_PAGES);
     return;
@@ -5259,7 +5310,7 @@ void render() {
     renderPlayer();
     return;
   }
-  if (pet.hasLearnOffer()) {
+  if (pet.hasLearnOffer() && !gDeskOn) {   // on the desk it waits for a touch
     gDarkBg = false;   // the lower panel, as below
     renderLearn();
     return;
@@ -5375,8 +5426,10 @@ void render() {
     const char *base = pet.nick[0] ? pet.nick : d.name;
     snprintf(name, sizeof(name), T(S_NAME_FMT), pet.shiny ? "*" : "", base, pet.level());
     drawHeader(name, gNight || gDarkBg ? UI_INK_NIGHT : nameOnSky(d.accent), statusMsg());
-    { WView v(WTOP_DY); drawStreakBadge(); }
-    drawTopBar();
+    if (!gDeskOn) {   // the desk shows the pet and its place, nothing to press
+      { WView v(WTOP_DY); drawStreakBadge(); }
+      drawTopBar();
+    }
     drawDecor();
     drawPet();
     drawEatFood();
@@ -5389,11 +5442,11 @@ void render() {
     drawPoops();
     drawSweep();
     drawLightsOff();
-    { WView v(WTOP_DY); const bool dk = gDarkBg; gDarkBg = false; drawStepPlate(); gDarkBg = dk; }   // a white plate: the day ink
+    if (!gDeskOn) { WView v(WTOP_DY); const bool dk = gDarkBg; gDarkBg = false; drawStepPlate(); gDarkBg = dk; }   // a white plate: the day ink
 #ifdef TP_WATCH_LAYOUT
-    if (!pet.ceremony && !confirmUntil && !pet.awaitingStarter()) drawGymDial(inkColor());   // over the scenery, which hid it
+    if (!gDeskOn && !pet.ceremony && !confirmUntil && !pet.awaitingStarter()) drawGymDial(inkColor());   // over the scenery, which hid it
 #endif
-    {
+    if (!gDeskOn) {
       WView v(WBOT_DY);   // the watch: buttons and arrow sit lower, in the bottom band
       drawButtons();
       drawUpHint();
@@ -5836,7 +5889,8 @@ void openClock() {
   if (clockY < DATE_YEAR_MIN) { clockY = 2026; clockMo = 1; clockD = 1; }   // a clock that never knew the date
   clockDateMode = false;
   clockDateEdited = false;
-  settingsPage = SET_TIME;
+  settingsPage = gClassMode ? SET_CLASS : SET_TIME;   // in class mode that page is the only one
+  classPad = 0;
   clockOpen = true;
 }
 
@@ -6170,6 +6224,10 @@ void renderClock() {
     renderModePage();
   } else if (settingsPage == SET_REGIONS) {
     renderRegionsPage();
+  } else if (settingsPage == SET_DESK) {
+    renderDeskPage();
+  } else if (settingsPage == SET_CLASS) {
+    renderClassPage();
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
   } else if (settingsPage == SET_CHARGE) {
     renderChargePage();
@@ -6203,6 +6261,7 @@ void renderClock() {
 
   // page dots, like the player card's
   for (uint8_t i = 0; i < SET_PAGES; i++) {
+    if (gClassMode || classPad) break;
     int dx = CX - (SET_PAGES - 1) * 13 + i * 26;
     if (i == settingsPage) gfx->fillCircle(dx, SET_DOTS_Y, 5, UI_INK);
     else gfx->drawCircle(dx, SET_DOTS_Y, 4, UI_INK);
@@ -6238,6 +6297,8 @@ void saveScreenOffSaver() {
   bp.putUChar("bsm", gSaverMode);
   bp.putUChar("sto", gScreenTimeout);
   bp.putUChar("sbc", gStandbyClock);
+  bp.putUChar("dsk", gDesk ? 1 : 0);
+  bp.putUChar("trn", gTurn);
   bp.putUChar("chg", gChargeSet);
   bp.end();
 }
@@ -6277,6 +6338,7 @@ void clockTap(int16_t x, int16_t y) {
   // OK is on every page; only the time page has something to apply
   if (y >= SET_OK_Y && y <= SET_OK_Y + SET_OK_H && x >= SET_OK_X && x <= SET_OK_X + SET_OK_W) {
     if (settingsPage == SET_TIME) applyClock();
+    else if (classPad) classPadOk();
     else clockOpen = false;
     return;
   }
@@ -6363,6 +6425,10 @@ void clockTap(int16_t x, int16_t y) {
     modePageTap(x, y);
   } else if (settingsPage == SET_REGIONS) {
     regionsPageTap(x, y);
+  } else if (settingsPage == SET_DESK) {
+    deskPageTap(x, y);
+  } else if (settingsPage == SET_CLASS) {
+    classPageTap(x, y);
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
   } else if (settingsPage == SET_CHARGE) {
     chargePageTap(x, y);
@@ -9169,6 +9235,7 @@ void boxTap(int16_t x, int16_t y) {
       return;
     }
     if (monSheetBtn(x, y, false)) {         // RELEASE -- ask first, always
+      if (gClassMode) { fpShowToast(S_CLASS_LOCKED, UI_BAR_BAD); return; }
       releaseConfirm = true;
       sfxPlay(SFX_TAP);
       return;
@@ -9767,8 +9834,11 @@ void drawUpHint() {
 
 void drawHeader(const char *name, uint16_t nameColor, const char *msg) {
   { WView v(WTOP_DY); drawBattery(); }                    // the clock row sits in the top band on the watch
-  drawSwipeHints();
-  { WView v(WTOP_DY); drawMenuHint(); }
+  if (!gDeskOn) {
+    drawSwipeHints();
+    WView v(WTOP_DY);
+    drawMenuHint();
+  }
   // narrower than the band so the two top buttons (drawTopBar) stay clear
   // over a painted picture the words get a rim, so they read on leaves, lava and rooftops alike
   if (gOnPainting) {
@@ -14618,6 +14688,38 @@ void modePageTap(int16_t x, int16_t y) {
   sfxPlay(SFX_TAP);
 }
 
+// The desk page: which way up the picture is (for a stand that needs the cable elsewhere), and desk mode. On (the default) a pet that is plugged in and left alone stays in view by day,
+// dimmed and without the buttons, instead of the standby clock; games and care then count as steps.
+void renderDeskPage() {
+  settingsTitle(T(S_DESK_TITLE));
+  for (int i = 0; i < 2; i++) {
+    const int y = PAR_ROW_Y(i);
+    gfx->fillRoundRect(PAR_ROW_X, y, PAR_ROW_W, PAR_ROW_H, 14, UI_WHITE);
+    gfx->drawRoundRect(PAR_ROW_X, y, PAR_ROW_W, PAR_ROW_H, 14, UI_INK);
+    uiTextFit(UIF_SMALL, PAR_ROW_X + 16, y + 34, T(i ? S_DESK_MODE : S_DESK_TURN), UI_INK, 0, 180);
+    if (i) { uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, y + 36, T(gDesk ? S_SND_ON : S_SND_OFF), gDesk ? UI_BAR_OK : UI_TRACK_TEXT, 2); continue; }
+    char v[8]; snprintf(v, sizeof(v), "%d", turnValid(gTurn, GLASS_W, GLASS_H) * 90);
+    const uint16_t c = gTurn ? UI_BAR_OK : UI_TRACK_TEXT;
+    uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 26, y + 36, v, c, 2);
+    gfx->drawCircle(PAR_ROW_X + PAR_ROW_W - 20, y + 22, 3, c);   // the degree sign, which the font lacks
+    gfx->drawCircle(PAR_ROW_X + PAR_ROW_W - 20, y + 22, 4, c);
+  }
+  uiTextFit(UIF_TINY, CX, 276, T(S_DESK_HINT1), UI_INK, 1, 310);
+  uiTextFit(UIF_TINY, CX, 298, T(S_DESK_HINT2), UI_INK, 1, 310);
+}
+
+void deskPageTap(int16_t x, int16_t y) {
+  if (x < PAR_ROW_X || x > PAR_ROW_X + PAR_ROW_W) return;
+  if (y >= PAR_ROW_Y(0) && y <= PAR_ROW_Y(0) + PAR_ROW_H) {
+    gTurn = turnNext(gTurn, GLASS_W, GLASS_H);
+  } else if (y >= PAR_ROW_Y(1) && y <= PAR_ROW_Y(1) + PAR_ROW_H) {
+    gDesk = !gDesk;
+    pet.deskMode = gDesk;
+  } else return;
+  saveScreenOffSaver();
+  sfxPlay(SFX_TAP);
+}
+
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
 // The charge current page: one row that steps 100 ... 1000 mA, and the warning that goes with it.
 void renderChargePage() {
@@ -14644,6 +14746,81 @@ void chargePageTap(int16_t x, int16_t y) {
   sfxPlay(SFX_TAP);
 }
 #endif
+
+// The class page. Class mode keeps the sound off, and the settings and every
+// "let go" button locked behind the four digits the teacher chose.
+#define CLS_KEY_W 80
+#define CLS_KEY_H 46
+#define CLS_KEY_X(c) (CX - 128 + (c) * 88)
+#define CLS_KEY_Y(r) (136 + (r) * 52)
+static const char CLS_KEYS[13] = "123456789<0 ";
+
+void classSet(uint16_t code) {
+  gClassCode = code;
+  gClassMode = code != 0;
+  classPad = 0; classTyped[0] = 0;
+  releaseConfirm = false; confirmUntil = 0;
+  Preferences bp;
+  if (bp.begin("tamapoke", false)) { bp.putUShort("cls", code); bp.end(); }
+}
+
+void renderClassPage() {
+  if (classPad) {
+    settingsTitle(T(classPad == 1 ? S_CLASS_NEW : S_CLASS_ASK));
+    for (int i = 0, n = strlen(classTyped); i < 4; i++) {          // the digits: shown while choosing, hidden after
+      const int x = CX - 54 + i * 36;
+      if (i < n && classPad == 1) { const char d[2] = { classTyped[i], 0 }; uiText(UIF_BIG, x, 114, d, UI_INK, 1); }
+      else if (i < n) gfx->fillCircle(x, 104, 7, UI_INK);
+      gfx->fillRect(x - 12, 120, 24, 3, i < n ? UI_INK : UI_TRACK_TEXT);
+    }
+    for (int k = 0; k < 11; k++) {
+      const int x = CLS_KEY_X(k % 3), y = CLS_KEY_Y(k / 3);
+      gfx->fillRoundRect(x, y, CLS_KEY_W, CLS_KEY_H, 12, UI_WHITE);
+      gfx->drawRoundRect(x, y, CLS_KEY_W, CLS_KEY_H, 12, UI_INK);
+      const char d[2] = { CLS_KEYS[k], 0 };
+      uiText(UIF_BIG, x + CLS_KEY_W / 2, uiMidY(UIF_BIG, y, CLS_KEY_H), d, UI_INK, 1);
+    }
+    return;
+  }
+  settingsTitle(T(S_CLASS_TITLE));
+  const int y = PAR_ROW_Y(0);
+  gfx->fillRoundRect(PAR_ROW_X, y, PAR_ROW_W, PAR_ROW_H, 14, UI_WHITE);
+  gfx->drawRoundRect(PAR_ROW_X, y, PAR_ROW_W, PAR_ROW_H, 14, UI_INK);
+  gfx->drawRoundRect(PAR_ROW_X + 19, y + 12, 14, 18, 7, UI_INK);    // a padlock
+  gfx->drawRoundRect(PAR_ROW_X + 20, y + 13, 12, 16, 6, UI_INK);
+  gfx->fillRoundRect(PAR_ROW_X + 15, y + 22, 22, 17, 4, gClassMode ? UI_BAR_OK : UI_TRACK_TEXT);
+  uiTextFit(UIF_SMALL, PAR_ROW_X + 48, y + 34, T(S_CLASS_TITLE), UI_INK, 0, 150);
+  uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, y + 36, T(gClassMode ? S_SND_ON : S_SND_OFF), gClassMode ? UI_BAR_OK : UI_TRACK_TEXT, 2);
+  uiTextFit(UIF_SMALL, CX, 216, T(S_CLASS_H1), UI_INK, 1, 330);
+  uiTextFit(UIF_SMALL, CX, 244, T(S_CLASS_H2), UI_INK, 1, 330);
+  uiTextFit(UIF_TINY, CX, 276, T(S_CLASS_FORGOT), UI_TRACK_TEXT, 1, 320);
+}
+
+void classPadOk() {                                                // the OK button under the keypad
+  if (strlen(classTyped) < 4) { classPad = 0; classTyped[0] = 0; return; }   // nothing chosen: back to the page
+  const uint16_t code = (uint16_t)(atoi(classTyped) + 1);
+  if (classPad == 1) classSet(code);
+  else if (code == gClassCode) { classSet(0); sfxPlay(SFX_TAP); }
+  else { classTyped[0] = 0; fpShowToast(S_CLASS_LOCKED, UI_BAR_BAD); }
+}
+
+void classPageTap(int16_t x, int16_t y) {
+  if (!classPad) {
+    if (x < PAR_ROW_X || x > PAR_ROW_X + PAR_ROW_W || y < PAR_ROW_Y(0) || y > PAR_ROW_Y(0) + PAR_ROW_H) return;
+    classPad = gClassMode ? 2 : 1; classTyped[0] = 0;
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  for (int k = 0; k < 11; k++) {
+    const int kx = CLS_KEY_X(k % 3), ky = CLS_KEY_Y(k / 3);
+    if (x < kx || x > kx + CLS_KEY_W || y < ky || y > ky + CLS_KEY_H) continue;
+    const size_t n = strlen(classTyped);
+    if (CLS_KEYS[k] == '<') { if (n) classTyped[n - 1] = 0; }
+    else if (n < 4) { classTyped[n] = CLS_KEYS[k]; classTyped[n + 1] = 0; }
+    sfxPlay(SFX_TAP);
+    return;
+  }
+}
 
 void renderCarePage() {
   settingsTitle(T(S_CARE_TITLE));
