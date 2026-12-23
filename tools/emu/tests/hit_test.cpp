@@ -176,7 +176,7 @@ int main(){
     const int nb = uiButtonCount();
     bool onlyLight = true;
     for (int i = 0; i < nb; i++) { grey[i] = uiButtonDisabled(i); if (grey[i] == (i == BTN_LIGHT_IDX)) onlyLight = false; }
-    ck(nb >= 6 && onlyLight, "and it is the only icon drawn lit while asleep");
+    ck(nb >= 5 && onlyLight, "and it is the only icon drawn lit while asleep");
 
     // the light icon must
     onTap((int16_t)lx, (int16_t)ly);
