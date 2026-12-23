@@ -18,6 +18,22 @@ the party and box, the peer-to-peer link, the save backup, the Game Boy synth
 and the expansion to 386 species — sits on top of that foundation and would not
 exist without it.
 
+The reliability work in Phase 39 takes its ideas, not its code, from other forks: resuming the clock from the save and skipping drawing with the screen off from the original repository, a save that survives a power cut from [eperdeme](https://github.com/eperdeme/TamaPoke), and the sound task that cannot spin from [tubiana](https://github.com/tubiana/TamaPoke).
+
+Phase 40 also takes only ideas: the low-need warning beep from [AlteSocke](https://github.com/AlteSocke/TamaPoke), quiet nights from [danielberndt](https://github.com/danielberndt/TamaPoke), and walking milestones from the cren and ShadowEnemyx forks.
+
+Phase 41 reuses code: the gym arenas (`tools/gen_arenas.py` and the `ARENA_OF_TYPE` table) are from [tubiana](https://github.com/tubiana/TamaPoke), under the MIT licence: Copyright (c) 2026 Quique Tortosa, Dylan Dao and Thibault Tubiana. The gentler poop drain and the idea of a marked exit in games come from [AlteSocke](https://github.com/AlteSocke/TamaPoke).
+
+Phase 42 adapts more work under the same MIT licence. The verified backup before installing follows [eperdeme](https://github.com/eperdeme/TamaPoke). The LAN keepalive and the installer's version and Pokédex count come from crenberries428. From the [original repository](https://github.com/socquique/TamaPoke), with its thanks to ajtudela: the wrap-safe timers, rejecting zero-length sprite frames, checking `thumbs.bin`, the harder `PUT`, resumed uploads, the pinned installer library and filtering touches outside a grid.
+
+Phase 43's three daily step goals are adapted from crenberries428 (MIT). Lifetime ranks are [ShadowEnemyx](https://github.com/ShadowEnemyx/TamaPoke)'s idea, with our own names and code.
+
+Phase 44's wild encounters follow the formulas in [eperdeme](https://github.com/eperdeme/TamaPoke)'s fork, whose design comes from [nzlov](https://github.com/nzlov/TamaPoke)'s, both MIT. The catch and shiny bonus for walking is ShadowEnemyx's idea.
+
+Phase 45's Pokemon trip is the idea of [Spocky2024](https://github.com/Spocky2024/TamaPoke_MrsSpock), with our own stories and code.
+
+Phase 46's games and motion play follow ideas seen in the forks of alexandru-core (TamaDaci), [nzlov](https://github.com/nzlov/TamaPoke), [ShadowEnemyx](https://github.com/ShadowEnemyx/TamaPoke) and Bittersweet1987: a number-merge game, a brick-breaker, a hidden Eevee runner, and games played by tilting, shaking or swinging the board. Only the ideas were taken; every line of code and every picture is our own.
+
 
 TamaPoke is a **non-commercial, personal-use** project. It does not sell or
 commercially redistribute any copyrighted material. Pokémon and all related
@@ -57,7 +73,13 @@ Huge thanks to that whole community for an enormous amount of work.
 | SensorLib (CST9217 touch, PCF85063 RTC) | [Lewis He / lewisxhe](https://github.com/lewisxhe/SensorLib) |
 | XPowersLib (AXP2101 PMU) | [Lewis He / lewisxhe](https://github.com/lewisxhe/XPowersLib) |
 | Board and pinout | [Waveshare ESP32-S3-Touch-AMOLED-1.75](https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.75) |
+| 2.06 watch port (pins, CO5300 offset, FT3168 touch via `Arduino_DriveBus`) | [Waveshare ESP32-S3-Touch-AMOLED-2.06](https://www.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-2.06) wiki and example code, used for bring-up |
 | UI font (`uifont.h`, via `tools/gen_font.py`) | [Fredoka](https://fonts.google.com/specimen/Fredoka) and [Nunito](https://fonts.google.com/specimen/Nunito), SIL Open Font License 1.1; the TTFs are in `tools/fonts/` |
+| Standby clock, self-care on USB, light sleep with the sensor FIFO, battery curve and power-off, and the Tournament (rules and numbers adapted from its sport.h) | Ideas and reference from [Mu-Muu/TamaPoke](https://github.com/Mu-Muu/TamaPoke) (MIT, Copyright (c) 2026 Quique Tortosa and the fork's contributors); re-implemented here for this engine, with the MIT notice kept where code is adapted |
+| Mega Evolution (stone, 24 h timer, Tournament bonus) | Idea from Mu-Muu/TamaPoke (MIT); re-implemented here. The Mega sprites (downloaded by the installer) are SpriteCollab's, same credit and licence as all our sprites |
+| Training fruits | Idea from the Fun tab of Mu-Muu/TamaPoke (MIT); numbers and the fruit icons are ours |
+| The Mine (shards, fossils, tap-to-dig) | Idea from the Fun tab of Mu-Muu/TamaPoke (MIT); the rules, numbers and the cave drawn with plain shapes are ours, none of its art is used |
+| Region landscapes (`tools/assets/scenery`, `web/sprites-scenery.pak`) | Generated for this project with a local [ComfyUI](https://github.com/comfyanonymous/ComfyUI) and the DreamShaper 8 checkpoint (CreativeML Open RAIL-M); the prompts are in `tools/gen_scenery.py` and name no Pokemon, characters or places from the games. The idea of a landscape per region comes from Mu-Muu/TamaPoke; none of its art is used |
 | Web installer | [ESP Web Tools](https://esphome.github.io/esp-web-tools/) (Nabu Casa) |
 | 5x7 bitmap font in `tools/emu/font.cpp` | [Adafruit_GFX](https://github.com/adafruit/Adafruit-GFX-Library) © 2012 Adafruit Industries, BSD licence |
 
@@ -67,46 +89,24 @@ extracted game code.
 
 ## Player avatars
 
-`avatars.h` — eight 16x16 overworld sprites, generated by `tools/gen_avatars.py`
-from [pret/pokered](https://github.com/pret/pokered) (`gfx/sprites/*.png`), the
-Pokémon Red/Blue disassembly. Only the first frame of each sheet is used, recoloured
-onto a four-entry palette.
+`avatars.h` -- eight 16x16 trainers, generated by `tools/gen_avatars.py` from ASCII
+pixel maps drawn for this project. They are original: no game art is used or
+downloaded. (Until v1.71 they were Gen 1 overworld sprites taken from pret/pokered;
+they were replaced with these.)
 
-**These are Nintendo / Game Freak / Creatures artwork and are _not_ licensed for
-redistribution**, unlike the PMD sprites (CC BY-NC) or the badges (CC BY 3.0).
-The disassembly publishes them for research and preservation; that is not a
-licence grant, and this project has no rights over them.
+## Cries and avatar jingles
 
-They are here because the project owner asked for the real sprites, and this
-entry exists so that the choice is documented rather than quietly made. If the
-repo is published, the clean approach is the same one already recommended for
-the PMD sprites above: **ship `tools/gen_avatars.py` and not `avatars.h`**, so
-each user fetches the art themselves — the script needs only `curl` and takes a
-second to run.
-
-## Gen 1 and Gen 2 cries
-
-`cries.h` — the base cries and the per-species pitch/length table for dex
-1-251, generated by `tools/gen_cries.py` from
-[pret/pokered](https://github.com/pret/pokered) (`audio/sfx/cry*_1.asm`,
-`data/pokemon/cries.asm`) for Gen 1 and from
-[pret/pokecrystal](https://github.com/pret/pokecrystal) (`audio/cries.asm`,
-`data/pokemon/cries.asm`) for Gen 2. Later generations are sampled audio and
-have no cry. They are note sequences played on the built-in
-synth, not recordings. Same standing as `avatars.h` above: Nintendo / Game
-Freak / Creatures material that is not licensed for redistribution, published
-by the disassembly for research. If the repo is published, ship the script
-rather than `cries.h`; it needs only `curl`.
+`cries.h` -- composed for this project and generated by `tools/gen_cries.py`: 24 base cries (note sequences for the built-in synth, not recordings), a pitch/length pair per species for dex 1-251, and eight short jingles, one per player avatar. Nothing is taken from any game. (Until v1.71 the cries were the note data of the Gen 1 and Gen 2 games, taken from pret/pokered and pret/pokecrystal; they were replaced.)
 
 ## Battle backgrounds
 
 `tools/backs/*.png` — twelve 240x112 scenes, one day and one night per biome,
 packed into `backs.h` by `tools/gen_backs.py`.
 
-**Provenance not established.** These were supplied for the project rather than
-sourced by it. Before this repo goes public, confirm where they came from and
-under what licence, the same way the PMD sprites are accounted for above — and
-replace them if that cannot be answered.
+Generated for this project with ComfyUI (Z-Image Turbo, pixel-art prompts, no characters): one daylight picture per biome in `tools/assets/backs/`, shrunk and palette-reduced by `tools/make_battle_backs.py`; the night versions are a tint of the day ones. Original work, no game art.
+
+`tools/backs/ARENA *.png` are the eight gym arenas, drawn by code in
+`tools/gen_arenas.py` (from tubiana's fork, MIT, see above).
 
 ## Gym badge artwork
 

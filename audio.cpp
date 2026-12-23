@@ -103,11 +103,23 @@ static const Note N_FAINT[]  = { {520, 90}, {400, 110}, {300, 140}, {200, 200} }
 static const Note N_VICTORY[] = { {784, 120}, {784, 120}, {784, 120}, {1047, 320},
                                   {880, 140}, {1047, 420} };
 
+// the frequencies are unused: the thunder is all noise, lower and quieter each step
+static const Note N_THUNDER[] = { {1, 220}, {1, 420}, {1, 700} };
+
+// the healing jingle: written for TamaPoke, not the games' Center melody
+static const Note N_HEAL[] = { {523, 110}, {659, 110}, {784, 110}, {659, 110}, {698, 110}, {880, 110},
+                               {1047, 260}, {0, 80}, {784, 140}, {1047, 420} };
+
+// a need is very low: two soft tones, easy to tell from everything else
+static const Note N_NEED[] = { {880, 90}, {0, 70}, {880, 90} };
+// a pickaxe on rock: a hard noise strike, then a short metallic ring that dies at once
+static const Note N_PICK[] = { {200, 24}, {2300, 22}, {1500, 70} };
+
 static const SfxDef SFX[SFX_COUNT] = {
   {N_TAP, 1}, {N_EAT, 3}, {N_PLAY, 2}, {N_HEART, 2}, {N_HATCH, 4},
   {N_EVOLVE, 5}, {N_MEDAL, 5}, {N_DENY, 2}, {N_BYE, 3}, {N_LEVEL, 2},
   {N_HIT, 2}, {N_BEAM, 3}, {N_STATUS, 3}, {N_SUPER, 3}, {N_FAINT, 4},
-  {N_VICTORY, 6},
+  {N_VICTORY, 6}, {N_THUNDER, 3}, {N_HEAL, 10}, {N_NEED, 3}, {N_PICK, 3},
 };
 
 // A loop, not a one-shot: the task walks it and starts over.
@@ -132,6 +144,59 @@ static volatile uint8_t gVol = 50;   // 0..100
 static int16_t buf[256 * 2];  // interleaved stereo (L=R)
 static int16_t mono[256];
 static GbSynth gSyn;
+
+// The sleep menu's lullaby: Brahms' "Wiegenlied" (1868, public domain), soft
+// and once through. Written in Hz and turned into Game Boy notes on first use.
+struct LullabyNote { uint16_t hz, ms; };
+static const LullabyNote LULLABY_HZ[] = {
+  { 330, 250 }, { 330, 250 }, { 392, 1000 }, { 330, 250 }, { 330, 250 }, { 392, 1000 },
+  { 330, 250 }, { 392, 250 }, { 523, 500 }, { 494, 750 }, { 440, 250 }, { 440, 500 }, { 392, 500 },
+  { 294, 250 }, { 330, 250 }, { 349, 500 }, { 294, 500 }, { 294, 250 }, { 330, 250 }, { 349, 1000 },
+  { 294, 250 }, { 349, 250 }, { 494, 250 }, { 440, 250 }, { 392, 500 }, { 494, 500 }, { 523, 1500 },
+};
+#define LULLABY_N (sizeof(LULLABY_HZ) / sizeof(LULLABY_HZ[0]))
+// The places' tunes, all traditional or long out of copyright.
+#define Q 380   // a crotchet
+static const LullabyNote TWINKLE_HZ[] = {     // "Twinkle, Twinkle, Little Star"
+  {262,Q},{262,Q},{392,Q},{392,Q},{440,Q},{440,Q},{392,2*Q},{349,Q},{349,Q},{330,Q},{330,Q},{294,Q},{294,Q},{262,2*Q},
+  {392,Q},{392,Q},{349,Q},{349,Q},{330,Q},{330,Q},{294,2*Q},{392,Q},{392,Q},{349,Q},{349,Q},{330,Q},{330,Q},{294,2*Q},
+  {262,Q},{262,Q},{392,Q},{392,Q},{440,Q},{440,Q},{392,2*Q},{349,Q},{349,Q},{330,Q},{330,Q},{294,Q},{294,Q},{262,2*Q},{0,2*Q},
+};
+static const LullabyNote FRERE_HZ[] = {       // "Frere Jacques"
+  {262,Q},{294,Q},{330,Q},{262,Q},{262,Q},{294,Q},{330,Q},{262,Q},{330,Q},{349,Q},{392,2*Q},{330,Q},{349,Q},{392,2*Q},
+  {392,Q/2},{440,Q/2},{392,Q/2},{349,Q/2},{330,Q},{262,Q},{392,Q/2},{440,Q/2},{392,Q/2},{349,Q/2},{330,Q},{262,Q},
+  {262,Q},{196,Q},{262,2*Q},{262,Q},{196,Q},{262,2*Q},{0,2*Q},
+};
+static const LullabyNote ODE_HZ[] = {         // Beethoven, "Ode to Joy"
+  {330,Q},{330,Q},{349,Q},{392,Q},{392,Q},{349,Q},{330,Q},{294,Q},{262,Q},{262,Q},{294,Q},{330,Q},{330,3*Q/2},{294,Q/2},{294,2*Q},
+  {330,Q},{330,Q},{349,Q},{392,Q},{392,Q},{349,Q},{330,Q},{294,Q},{262,Q},{262,Q},{294,Q},{330,Q},{294,3*Q/2},{262,Q/2},{262,2*Q},{0,2*Q},
+};
+static const LullabyNote CUCARACHA_HZ[] = {   // "La Cucaracha"
+  {392,Q/2},{392,Q/2},{392,Q/2},{523,Q},{659,3*Q/2},{392,Q/2},{392,Q/2},{392,Q/2},{523,Q},{659,3*Q/2},
+  {523,Q/2},{523,Q/2},{494,Q/2},{494,Q/2},{440,Q/2},{440,Q/2},{392,2*Q},{0,Q},
+  {392,Q/2},{392,Q/2},{392,Q/2},{494,Q},{587,3*Q/2},{392,Q/2},{392,Q/2},{392,Q/2},{494,Q},{587,3*Q/2},
+  {784,Q/2},{698,Q/2},{659,Q/2},{587,Q/2},{523,Q/2},{494,Q/2},{523,2*Q},{0,2*Q},
+};
+#undef Q
+struct HzTune { const LullabyNote *n; uint16_t len; };
+static const HzTune PLACE_TUNES[4] = {
+  { TWINKLE_HZ, sizeof(TWINKLE_HZ) / sizeof(LullabyNote) },
+  { FRERE_HZ, sizeof(FRERE_HZ) / sizeof(LullabyNote) },
+  { ODE_HZ, sizeof(ODE_HZ) / sizeof(LullabyNote) },
+  { CUCARACHA_HZ, sizeof(CUCARACHA_HZ) / sizeof(LullabyNote) },
+};
+#define PLACE_TUNE_MAX 64
+static MusicNote gPlaceTune[PLACE_TUNE_MAX];
+static uint16_t gPlaceTuneN = 0;
+static uint8_t gPlaceTuneFor = MUS_NONE;
+static uint16_t hzToGb(uint16_t hz);
+static MusicNote gLullaby1[LULLABY_N];
+static const MusicNote gLullaby2[1] = { { 0, 2, 0, 0, 0, 60000 } };   // the second voice rests
+static void buildLullaby() {
+  if (gLullaby1[0].ms) return;
+  for (uint16_t i = 0; i < LULLABY_N; i++)
+    gLullaby1[i] = { hzToGb(LULLABY_HZ[i].hz), 2, 8, 0, 0, LULLABY_HZ[i].ms };
+}
 
 // The SFX tables are written in Hz; the synth speaks the Game Boy's frequency
 // register. Converting here means the cues did not have to be rewritten.
@@ -188,6 +253,7 @@ static void audioTask(void *) {
   uint32_t at1 = 0, at2 = 0, clock = 0;
   uint8_t playing = MUS_NONE;
   bool ampOn = false;
+  uint32_t tailMs = 0;
 
   for (;;) {
     uint8_t m = gMusic;
@@ -220,8 +286,12 @@ static void audioTask(void *) {
         for (uint8_t i = 0; i < d.len; i++) {
           uint16_t f = hzToGb(d.n[i].f);
           // percussion for the impact cues, a pulse for everything else
-          if (id == SFX_HIT || id == SFX_FAINT)
+          if (id == SFX_THUNDER)
+            gSyn.noise((uint8_t)(12 - i * 3), -1, 6, d.n[i].ms, (uint16_t)(70 + i * 45));
+          else if (id == SFX_HIT || id == SFX_FAINT)
             gSyn.noise(13, -1, 2, d.n[i].ms, (uint16_t)(4 + i * 4));
+          else if (id == SFX_PICK)
+            { if (i == 0) gSyn.noise(14, -1, 1, d.n[i].ms, 3); else gSyn.note(0, f, 2, 15, -1, 1, d.n[i].ms); }
           else if (f)
             gSyn.note(0, f, 1, 14, -1, 4, d.n[i].ms);
           else
@@ -233,22 +303,37 @@ static void audioTask(void *) {
     }
 
     if (m == MUS_NONE) {
-      if (ampOn && !gSyn.busy()) { digitalWrite(PA, LOW); ampOn = false; }
+      // Every pass here renders or leads to a wait: with the synth quiet, the
+      // queue read above blocks for 40 ms on the next pass.
+      uint32_t tail = gbQuietStep(gSyn, playing != MUS_NONE, tailMs);
       playing = MUS_NONE; mi1 = mi2 = 0; at1 = at2 = clock = 0;
+      if (tail) { pump(tail); continue; }
+      if (ampOn) { digitalWrite(PA, LOW); ampOn = false; }
       continue;
     }
 
+    tailMs = 0;
     if (m != playing) { playing = m; mi1 = mi2 = 0; at1 = at2 = clock = 0; }
     if (!ampOn) { digitalWrite(PA, HIGH); delay(6); ampOn = true; }
 
     // 0 = the gym leader battle, 3 = the victory fanfare. Winning used to play
     // index 2, which is the WILD BATTLE theme -- so a win sounded like the fight
     // had started again.
-    const MusicTrack &t = MUSIC_TBL[(m == MUS_VICTORY) ? 3 : 0];
+    buildLullaby();
+    static const MusicTrack LULLABY = { gLullaby1, (uint16_t)LULLABY_N, gLullaby2, 1, "lullaby" };
+    if (m >= MUS_TWINKLE && m != gPlaceTuneFor) {        // a place's tune: into notes, softly
+      const HzTune &h = PLACE_TUNES[m - MUS_TWINKLE];
+      gPlaceTuneN = h.len > PLACE_TUNE_MAX ? PLACE_TUNE_MAX : h.len;
+      for (uint16_t i = 0; i < gPlaceTuneN; i++) gPlaceTune[i] = { hzToGb(h.n[i].hz), 2, 6, 0, 0, h.n[i].ms };
+      gPlaceTuneFor = m;
+    }
+    static MusicTrack PLACE = { gPlaceTune, 0, gLullaby2, 1, "place" };
+    PLACE.n1 = gPlaceTuneN;
+    const MusicTrack &t = (m >= MUS_TWINKLE) ? PLACE : (m == MUS_LULLABY) ? LULLABY : MUSIC_TBL[(m == MUS_VICTORY) ? 3 : 0];
     // start whichever channel is due
     if (clock >= at1) {
       if (mi1 >= t.n1) {                       // loop, or stop a one-shot
-        if (m == MUS_VICTORY) { gMusic = MUS_NONE; continue; }
+        if (m == MUS_VICTORY || m == MUS_LULLABY) { gMusic = MUS_NONE; continue; }
         mi1 = 0; at1 = clock;
       }
       const MusicNote &n = t.ch1[mi1++];
@@ -272,7 +357,8 @@ static void audioTask(void *) {
   }
 }
 
-void audioMusic(uint8_t id) { gMusic = (id < 3) ? id : MUS_NONE; }
+void audioMusic(uint8_t id) { gMusic = (id <= MUS_LAST) ? id : MUS_NONE; }
+uint8_t audioMusicNow() { return gMusic; }
 
 void audioSetVolume(uint8_t v) { gVol = v > 100 ? 100 : v; }
 void audioSaveVolume() {
@@ -313,12 +399,15 @@ void audioBegin() {
   sfxPlay(SFX_HATCH);  // boot jingle (confirms it sounds)
 }
 
+static volatile bool gQuiet = false;
+void audioSetQuiet(bool on) { gQuiet = on; }
+
 void sfxPlay(uint8_t id) {
-  if (gReady && gOn && gQ) xQueueSend(gQ, &id, 0);  // dropped if the queue is full
+  if (gReady && gOn && !gQuiet && gQ) xQueueSend(gQ, &id, 0);  // dropped if the queue is full
 }
 
 void audioCry(int16_t dex) {
-  if (gReady && gOn && gCryQ && cryHas(dex)) xQueueSend(gCryQ, &dex, 0);
+  if (gReady && gOn && !gQuiet && gCryQ && cryHas(dex)) xQueueSend(gCryQ, &dex, 0);
 }
 
 void audioSetEnabled(bool on) {

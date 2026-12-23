@@ -44,9 +44,16 @@ int main(){
     m.ivAtk=m.ivDef=m.ivSpe=m.ivHp=20+i; m.shiny=(i==2);
     snprintf(m.nick,sizeof(m.nick),"P%d",i);
     m.moves[0]=1+i; m.moves[1]=9; party.replaceAt(i,m); }
-  for (int i=0;i<BOX_SLOTS;i++){ PartyMon m; m.dex=1+i*3; m.level=10+i;
+  for (int i=0;i<BOX_SLOTS;i++){ PartyMon m; m.dex=1+(i*3)%DEX_COUNT; m.level=10+i%90;
     m.ivAtk=m.ivDef=m.ivSpe=m.ivHp=11; party.box[i]=m; }
   party.boxSave();
+  // the Nursery: two parents visiting, and an egg they left last week
+  pet.nursery.aDex = 3; pet.nursery.bDex = 134; pet.nursery.aIv[0] = 29; pet.nursery.bShiny = 1;
+  pet.nursery.since = 1793570433; pet.nursery.week = 2963;
+  pet.nursery.eggDex = 1; pet.nursery.eggIv[3] = 27; pet.nursery.eggA = 3; pet.nursery.eggB = 9;
+  // trophies both sides of bit 16 (phase 27 widened them), and the arcade
+  pet.trophies = (1UL << TRO_MEALS) | (1UL << TRO_ROUTE) | (1UL << TRO_PRIZES);
+  pet.tickets = 321; pet.weekHi[MINI_MOLE] = 17;
   // renameTrainer() persists, and save() writes every field -- so this is also
   // what commits everything set above. save() itself is private on purpose.
   pet.renameTrainer("DYLAN");
@@ -72,7 +79,7 @@ int main(){
     ck(inTable.size()==SAVE_FIELD_COUNT, "and the table has no duplicates");
   }
 
-  static uint8_t buf[2048];
+  static uint8_t buf[SAVE_MAX_BYTES];   // the firmware's EXPORT buffer
   size_t n = saveExport(buf, sizeof(buf));
   ck(n > 0, "a save exports");
   ck(n < sizeof(buf), "and fits a sensible buffer");
@@ -125,6 +132,12 @@ int main(){
   bool moves = true;
   for (int i=0;i<MOVE_SLOTS;i++) if (p2.moves[i]!=pet.moves[i]) moves=false;
   ck(moves, "and the moveset");
+  ck(p2.trophies == ((1UL << TRO_MEALS) | (1UL << TRO_ROUTE) | (1UL << TRO_PRIZES)), "trophies on both sides of bit 16");
+  ck(p2.tickets == 321 && p2.weekHi[MINI_MOLE] == 17, "the arcade's tickets and weekly bests");
+  ck(p2.nursery.aDex==3 && p2.nursery.bDex==134 && p2.nursery.aIv[0]==29 && p2.nursery.bShiny==1 &&
+     p2.nursery.since==1793570433 && p2.nursery.week==2963, "the two at the Nursery");
+  ck(p2.nursery.eggDex==1 && p2.nursery.eggIv[3]==27 && p2.nursery.eggA==3 && p2.nursery.eggB==9,
+     "and the egg they left");
 
   ck(q2.count()==PARTY_SLOTS, "the whole party is back");
   bool party_ok = true;
@@ -139,6 +152,32 @@ int main(){
   ck(q2.slots[2].shiny, "and a banked shiny is still shiny");
   ck(q2.boxCount()==BOX_SLOTS, "the box comes back full");
   ck(q2.box[7].dex==1+7*3 && q2.box[7].level==17, "with the right creatures in it");
+
+  ck(q2.box[BOX_SLOTS-1].dex==1+((BOX_SLOTS-1)*3)%DEX_COUNT, "down to the very last slot");
+
+  // --- a backup from before the big box: 18 slots in the "box" key and no "bxall"
+  {
+    Preferences o; o.begin("tamapoke", false);
+    o.remove("bxall");
+    PartyMon old[BOX_LEGACY_SLOTS];
+    old[0].dex = 25; old[0].level = 33; old[17].dex = 150; old[17].level = 70;
+    o.putBytes("box", old, sizeof(old));
+    uint8_t hp[BOX_LEGACY_SLOTS]; memset(hp, 100, sizeof(hp)); hp[17] = 40;
+    o.putBytes("phbx", hp, sizeof(hp));
+    o.end();
+    static uint8_t ob[SAVE_MAX_BYTES];
+    size_t on = saveExport(ob, sizeof(ob));
+    ck(on && on < 4096, "an old-style backup is made");
+    ck(saveImport(buf, n), "over a full box");
+    ck(saveImport(ob, on), "it restores");
+    Party q3; q3.begin();
+    ck(q3.boxCount()==2 && q3.box[0].dex==25 && q3.box[17].dex==150 && q3.boxHpPct[17]==40,
+       "its two are in the box and nothing is left of the full one");
+    ck(!nvs().count("box") && !nvs().count("phbx") && nvs().count("bxall"), "and they moved to the box store");
+    Party q4; q4.begin();
+    ck(q4.boxCount()==2 && q4.box[17].level==70, "where they stay on the next boot");
+    ck(saveImport(buf, n), "and the full backup goes back");
+  }
 
   // --- a restore must not leave anything of whatever was there before
   {

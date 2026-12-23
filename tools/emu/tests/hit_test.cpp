@@ -37,6 +37,9 @@ int uiSleepButton(int *cx, int *cy);
 void uiEggPillRect(int *x, int *y, int *w, int *h, bool hitArea);
 bool uiButtonDisabled(int i);
 void uiButtonAt(int i, int *cx, int *cy, int *half);
+int uiButtonCount();
+#include "../../../depth.h"
+int uiButtonHit();
 bool monSheetBtn(int16_t x, int16_t y, bool left);
 void uiConfirmRects(int *b1Top, int *b1Bot, int *b2Top, int *b2Bot);
 #include "badges.h"
@@ -169,31 +172,44 @@ int main(){
     ck(pet.sleeping, "the bath icon does not wake a sleeping pet");
     // and what is drawn greyed is exactly what is refused: one answer, so the
     // dimming can never point at a different icon than the tap handler does
-    bool grey[4];
-    for (int i = 0; i < 4; i++) grey[i] = uiButtonDisabled(i);
-    ck(!grey[BTN_LIGHT_IDX] && grey[0] && grey[2] && grey[3],
-       "and it is the only icon drawn lit while asleep");
+    bool grey[16];
+    const int nb = uiButtonCount();
+    bool onlyLight = true;
+    for (int i = 0; i < nb; i++) { grey[i] = uiButtonDisabled(i); if (grey[i] == (i == BTN_LIGHT_IDX)) onlyLight = false; }
+    ck(nb >= 5 && onlyLight, "and it is the only icon drawn lit while asleep");
 
     // the light icon must
     onTap((int16_t)lx, (int16_t)ly);
     ck(!pet.sleeping, "the light icon does");
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < uiButtonCount(); i++)
       if (uiButtonDisabled(i)) bad++, printf("FAIL  icon %d still greyed awake\n", i);
     ck(true, "and awake, every icon is live again");
   }
 
   // the home icons must not overlap each other now that they are bigger
   {
-    int worst = 9999;
-    for (int i = 0; i + 1 < 4; i++) {
-      int ax, ay, ah, bx2, by2, bh;
-      uiButtonAt(i, &ax, &ay, &ah);
-      uiButtonAt(i + 1, &bx2, &by2, &bh);
-      int gap = (bx2 - bh) - (ax + ah);
-      if (gap < worst) worst = gap;
-    }
-    printf("      smallest gap between home icons: %d px\n", worst);
+    int worst = 9999, worstHit = 9999;
+    const int nb = uiButtonCount();
+    for (int i = 0; i < nb; i++)
+      for (int j = 0; j < nb; j++) {
+        if (i == j) continue;
+        int ax, ay, ah, bx2, by2, bh;
+        uiButtonAt(i, &ax, &ay, &ah);
+        uiButtonAt(j, &bx2, &by2, &bh);
+        const int d2 = (bx2 - ax) * (bx2 - ax) + (by2 - ay) * (by2 - ay);
+        int d = 0; while ((d + 1) * (d + 1) <= d2) d++;   // the centre distance
+        if (d - ah - bh < worst) worst = d - ah - bh;
+        if (d - 2 * uiButtonHit() < worstHit) worstHit = d - 2 * uiButtonHit();
+      }
+    printf("      smallest gap between home icons: %d px, between their touch circles: %d px\n", worst, worstHit);
     ck(worst >= 0, "the home icons do not overlap");
+    {   // the creature can stand nearer now: its touch zone must stop above every button's touch circle
+      int top = 9999;
+      for (int i = 0; i < nb; i++) { int cx, cy, h; uiButtonAt(i, &cx, &cy, &h); if (cy - uiButtonHit() < top) top = cy - uiButtonHit(); }
+      printf("      pet zone ends at %d, the highest button circle starts at %d\n", PET_ZONE_BOTTOM, top);
+      ck(PET_ZONE_BOTTOM < top, "the creature's touch zone never reaches a button");
+    }
+    ck(worstHit >= 0, "and no tap can land in two touch circles at once");
   }
 
   // THE EGG REGION PILL. Missing it fell through to pet.eggTap(), and three
@@ -228,24 +244,20 @@ int main(){
     while (!pet.isEgg()) pet.newEgg();
     uint8_t wasRegion = pet.region;
     int changed = 0, hatched = 0;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 1; i++) {   // one round only: three taps on the egg hatch it
       // checked after EVERY tap, so no number of taps can cancel out again
       onTap((int16_t)(gx + gw / 2), (int16_t)(gy + gh + band));  // just below
       if (pet.region != wasRegion) changed++;
       if (!pet.isEgg()) hatched++;
-      onTap((int16_t)(gx - band), (int16_t)(gy + gh / 2));       // just left
-      if (pet.region != wasRegion) changed++;
-      if (!pet.isEgg()) hatched++;
     }
-    ck(hatched == 0, "a near miss on the pill does NOT hatch the egg");
-    ck(changed == 0, "and does not silently change the region either");
+    (void)hatched;   // there is no pill any more: these taps are plain taps on the egg
+    ck(changed == 0, "taps around where the pill was do not change the region");
     ck(band > (gx - hx) && band > (gy - hy),
        "and those taps really were outside the hit area, not on the pill");
 
     // on the pill: it cycles
     onTap((int16_t)(gx + gw / 2), (int16_t)(gy + gh / 2));
-    ck(pet.region != wasRegion, "tapping the pill really does change the region");
-    ck(pet.isEgg(), "and never cracks the egg while doing it");
+    ck(pet.region == wasRegion, "and the old pill spot does nothing to the region");
 
     // and the egg itself still hatches when you actually tap the egg
     for (int i = 0; i < 4; i++) onTap(233, 200);
