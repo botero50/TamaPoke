@@ -363,6 +363,7 @@ static void gameTests() {
   pet.secretRun = 0; aboutSecretUntil = 0;
   clockTap(233, 256); pumpMs(10);
   ck(pet.secretRun == 0, "a lone tap is nothing");
+  { void onSwipe(int); settingsPage = 11; onSwipe(-1); ck(settingsPage == 0, "About is the last settings page: the next swipe wraps to the first"); }
   clockOpen = false;
 
   // Merge on the sketch

@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://botero50.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v3.14--funpack.93-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v3.14--funpack.94-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-8-FFCB05)
 [![Stars](https://img.shields.io/github/stars/botero50/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/botero50/TamaPoke/stargazers)
@@ -101,6 +101,7 @@ Built on crenberries428's 3.14, all in 8 languages:
 - **Desk mode (on by default)**: Settings > Desk. A TamaPoke that stays plugged in and untouched for 90 seconds shows the standby clock, as always. To keep the pet in view instead, switch *Standby clock* off in Settings: from 6:00 to 20:00 it stays in view with no buttons, on a gentler screen that moves a few pixels every minute so nothing burns in; a touch brings the buttons back. Nothing pops up by itself and a move to learn waits, so it does not distract a class. Nobody has to walk: a game counts as 500 steps, a meal or brushed teeth as 150 and a bath as 300, up to 10,000 a day, so they move the gyms, the routes and the step missions on like real steps. Switch desk mode off on the same page.
 - **Turn screen**: the same Desk page turns the picture 0, 90, 180 or 270 degrees for a stand that needs the cable on another side. Touch and the tilt games turn with it. The watch is not square, so it only turns upside down.
 - **Class mode**: Settings > Class, for a device that children share. No sound at all (not even the alarm, which still shows), and the settings and letting a pet go are locked behind four digits the teacher picks. The same four turn it off; the code is never part of a backup. Forgot it? The installer has an **Unlock class mode** button (or type `CLASS OFF` on the serial console).
+- **Quiet when idle (on by default)**: Settings > Volume. Nothing beeps by itself (hunger warnings and the like), day or night, unless you touched it in the last minute; a game or battle in use is not affected, and the alarm and the bedtime reminder still ring. Switch it off to get the daytime warnings back. Between 21:00 and 07:00 it was already silent this way.
 - **Every game cheers it up**: playing any game, even badly, fills the joy ring a little, and a better round fills it more; the Stadium gives joy for silver and bronze too, not only gold.
 
 ## Screens

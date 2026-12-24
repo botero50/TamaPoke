@@ -67,7 +67,7 @@
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
 extern PaintedScene gPainted;   // the painted picture on screen (drawPainted)
 
-#define FW_VERSION "3.14-funpack.93"
+#define FW_VERSION "3.14-funpack.94"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -338,10 +338,11 @@ int clockY = 2026, clockMo = 1, clockD = 1;   // the date being edited
 bool clockDateMode = false;                    // the time page is showing the date
 bool clockDateEdited = false;                  // a date button was pressed: OK applies the date too
 // settings pages, swiped left/right
-enum { SET_TIME, SET_VOLUME, SET_BRIGHT, SET_LANG, SET_ALARM, SET_PARENT, SET_CARE, SET_MODE, SET_REGIONS, SET_DESK, SET_CLASS, SET_ABOUT,
+enum { SET_TIME, SET_VOLUME, SET_BRIGHT, SET_LANG, SET_ALARM, SET_PARENT, SET_CARE, SET_MODE, SET_REGIONS, SET_DESK, SET_CLASS,
 #if defined(TP_BOARD_206) || defined(TP_LAYOUT_206)
        SET_CHARGE,    // watch: the charge current (100..500 mA); the ball keeps the chip's own value
 #endif
+       SET_ABOUT,     // always the last page
        SET_PAGES };
 bool gDesk = true;              // desk mode, ON by default (saved under "dsk"): plugged in and untouched by day, the pet stays in view
 uint16_t gClassCode = 0;        // class mode: the teacher's 4 digits + 1, 0 = off (saved under "cls", never in a backup)
@@ -366,6 +367,7 @@ uint8_t gStandbyClock = 1;
 // (<= 3 lines joined with '|', <= 62 chars), printable ASCII only. Saved under "ddn" / "ddm".
 char gDedName[21] = "";
 char gDedMsg[63] = "";
+uint8_t gIdleQuiet = 1;      // 1 = nothing sounds by itself, day or night, unless touched in the last minute (saved under "iqt")
 uint8_t gTapWake = 1;        // 0 = with the screen off, only the PWR button wakes it (saved under "twk")
 uint8_t gTempF = 0;            // 1 = the weather in Fahrenheit, not Celsius (saved under "tmf")
 uint8_t gClock24 = 0;         // 1 = show the time as 13:05, not 1:05 PM (saved under "h24")
@@ -1076,7 +1078,9 @@ void drawSplash() {
 // one, everything sounds; otherwise nothing does. Music is never held back.
 #define SOUND_TOUCH_MS 60000UL
 bool soundQuietNow(uint32_t now) {
-  return pet.quietHours() && msSince(now, lastTouchAt) > SOUND_TOUCH_MS;
+  if (msSince(now, lastTouchAt) <= SOUND_TOUCH_MS) return false;
+  // at night always; by day too when "quiet when idle" is on, on the main screen only (a game or a battle is in use)
+  return pet.quietHours() || (gIdleQuiet && uiCurrentScreen() == SCR_MAIN);
 }
 
 // ---------- surviving a power cut (phase 39) ----------
@@ -1163,6 +1167,7 @@ void setup() {
     gClock24 = bp.getUChar("h24", 0) ? 1 : 0;
     gTempF = bp.getUChar("tmf", 0) ? 1 : 0;
     gTapWake = bp.getUChar("twk", 1) ? 1 : 0;
+    gIdleQuiet = bp.getUChar("iqt", 1) ? 1 : 0;
     gScreenOffSaver = bp.getUChar("sos", 1) ? 1 : 0;
     gScreenTimeout = bp.getUChar("sto", gScreenTimeout); if (gScreenTimeout >= STO_COUNT) gScreenTimeout = 0;
     gStandbyClock = bp.getUChar("sbc", gStandbyClock) ? 1 : 0;
@@ -6183,6 +6188,11 @@ void renderClock() {
     snprintf(vl, sizeof(vl), T(S_VOL_FMT), v);
     uiTextFit(UIF_SMALL, VOLS_BAR_X + VOLS_BAR_W / 2, VOL_ROW_Y + 20, vl, v ? UI_INK : UI_TRACK_TEXT, 1, VOLS_BAR_W);
     drawSlider(v, 0, 100);
+    // quiet when idle: ON = nothing beeps by itself (hunger warnings and the like) unless it was touched a minute ago
+    gfx->fillRoundRect(CX - 110, 286, 220, 30, 15, gIdleQuiet ? UI_BAR_OK : UI_WHITE);
+    gfx->drawRoundRect(CX - 110, 286, 220, 30, 15, UI_INK);
+    char iql[48]; snprintf(iql, sizeof(iql), "%s: %s", T(S_IDLE_QUIET), T(gIdleQuiet ? S_SND_ON : S_SND_OFF));
+    uiTextFit(UIF_SMALL, CX, uiMidY(UIF_SMALL, 286, 30), iql, gIdleQuiet ? UI_BG_DAY : UI_INK, 1, 206);
   } else if (settingsPage == SET_BRIGHT) {
     settingsTitle(T(S_SET_BRIGHT));
     for (int i = 0; i < 2; i++) {
@@ -6301,6 +6311,7 @@ void saveScreenOffSaver() {
   bp.putUChar("dsk", gDesk ? 1 : 0);
   bp.putUChar("trn", gTurn);
   bp.putUChar("chg", gChargeSet);
+  bp.putUChar("iqt", gIdleQuiet);
   bp.end();
 }
 
@@ -6372,6 +6383,12 @@ void clockTap(int16_t x, int16_t y) {
       }
     }
   } else if (settingsPage == SET_VOLUME) {
+    if (y >= 280 && y <= 322 && x >= CX - 115 && x <= CX + 115) {   // the quiet-when-idle pill
+      gIdleQuiet = gIdleQuiet ? 0 : 1;
+      saveScreenOffSaver();
+      sfxPlay(SFX_TAP);
+      return;
+    }
     if (y >= SND_SW_Y && y < SND_SW_Y + SND_SW_H && x >= SND_SW_X && x < SND_SW_X + SND_SW_W) {
       audioSetEnabled(!audioEnabled());
       if (audioEnabled()) sfxPlay(SFX_TAP);    // confirma al encender
