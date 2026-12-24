@@ -67,7 +67,7 @@
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
 extern PaintedScene gPainted;   // the painted picture on screen (drawPainted)
 
-#define FW_VERSION "3.14-funpack.94"
+#define FW_VERSION "3.14-funpack.95"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -1079,8 +1079,12 @@ void drawSplash() {
 #define SOUND_TOUCH_MS 60000UL
 bool soundQuietNow(uint32_t now) {
   if (msSince(now, lastTouchAt) <= SOUND_TOUCH_MS) return false;
-  // at night always; by day too when "quiet when idle" is on, on the main screen only (a game or a battle is in use)
-  return pet.quietHours() || (gIdleQuiet && uiCurrentScreen() == SCR_MAIN);
+  if (pet.quietHours()) return true;
+  if (!gIdleQuiet) return false;
+  // By day with "quiet when idle" on: a game or a battle is in use without a touch (the tilt games), the rest is not.
+  // A menu left open or a move waiting to be learnt must not let the warnings through.
+  const uint8_t s = uiCurrentScreen();
+  return s != SCR_GAME && s != SCR_BATTLE && s != SCR_WIN && s != SCR_PICK && s != SCR_LAN;
 }
 
 // ---------- surviving a power cut (phase 39) ----------
@@ -5906,7 +5910,8 @@ void applyClock() {
   const uint32_t day = clockDateEdited ? daysFromCivil(clockY, clockMo, clockD) : base / 86400;
   uint32_t e = day * 86400 + (uint32_t)clockH * 3600 + (uint32_t)clockM * 60;
   rtcSetEpoch(e);
-  pet.setClock(e);
+  if (clockDateEdited) pet.setDate(e);
+  else pet.setClock(e);
   clockOpen = false;
 }
 
@@ -15742,6 +15747,7 @@ void alarmTick() {
     pet.bedReminded();
     wakeScreenForAlarm(now);
     lastTouchAt = now;                   // asked for by a parent: it sounds at night
+    audioSetQuiet(gClassMode);           // the loop set the quiet before this second's tick: lift it now or the cue is lost
     sfxPlay(SFX_HEART);
     talkMsg = S_BED_REMINDER;
     talkUntil = now + 8000;

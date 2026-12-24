@@ -140,6 +140,23 @@ void Pet::setClock(uint32_t nowEpoch, bool trusted) {
   if (nowEpoch) save();  // persists already: a power cut does not lose the reference
 }
 
+// The date set by hand is a correction, not time gone by. Every day mark and every wait moves by the same whole days,
+// so a 2 to 7 day companion does not leave at once, nothing stays at work for a year, a Mega lasts what it had left, streaks and today's limits are
+// as they were. Only what belongs to the calendar itself stays: the seasonal gift, the festivals and the week's quest.
+void Pet::setDate(uint32_t nowEpoch) {
+  const int32_t days = lastSeenEpoch && nowEpoch ? (int32_t)(nowEpoch / 86400) - (int32_t)(lastSeenEpoch / 86400) : 0;
+  if (days) {
+    uint32_t *const DAYS[] = { &lastCareDay, &ticketDay, &coinDay, &missionKindDay, &bedtimeDay, &parkDay, &centerDay, &capDay,
+      &shellDay, &castleDay, &bookDay, &songDay, &jobDay, &tripDay, &shakeDay, &mailDay, &wishDay, &bornDay, &bdayDay, &eggDay, &questStepDay,
+      &teethDay, &studyDay, &tourGoldDay, &fishDay, &mineDay, &alarmDay, &bedRemDay, &choreDay, &piggyDay, &gymLastWinDay,
+      &dailyDay, &stepDay, &stepHistDay, &wildFreeDay };
+    for (uint32_t *d : DAYS) if (*d) *d = (int64_t)*d + days > 0 ? *d + days : 1;
+    uint32_t *const TIMES[] = { &jobUntil, &plantEpoch, &wishUntil, &wishNextAt, &lastCareEpoch, &nursery.since, &megaUntil };
+    for (uint32_t *t : TIMES) if (*t) *t = (int64_t)*t + (int64_t)days * 86400 > 0 ? *t + days * 86400 : 1;
+  }
+  setClock(nowEpoch, true);
+}
+
 void Pet::syncClock(uint32_t nowEpoch) {
   uint32_t seen = prefs.getUInt("seen", 0);
   lastSeenEpoch = nowEpoch;

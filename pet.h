@@ -1170,6 +1170,7 @@ public:
   // Sets the time without applying progression. trusted: this is the real date
   // (Wi-Fi), so a step day ahead of it was wrong and moves down, numbers kept.
   void setClock(uint32_t nowEpoch, bool trusted = false);
+  void setDate(uint32_t nowEpoch);   // the date changed by hand: everything it was waiting for moves along
   void startFarewell();  // also usable from the serial console (BYE)
   // Retire on demand. Before the farewell is earned this is the SAME ceremony
   // -- the creature is banked exactly as it would be -- but it hands the next
