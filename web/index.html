@@ -325,25 +325,51 @@ function saveSent(sent) {
   try { localStorage.setItem(SENT_KEY, JSON.stringify([...sent])); } catch (e) {}
 }
 
+// What is REALLY on the card (name -> size), asked with LS. The browser's own memory of what it sent is not
+// enough: a card that was formatted or swapped since still "had" every file, so nothing was sent and the
+// regions stayed on NEEDS PACK. null when the board does not answer (then the memory is all there is).
+let cardMap = null;
+async function cardFiles() {
+  try {
+    while (await readLine(200) !== null) {}               // anything left over from before
+    await writer.write(enc.encode('LS\n'));
+    const files = new Map();
+    for (;;) {
+      const l = await readLine(10000);
+      if (l === null) return null;
+      if (l === 'DONE') return files;
+      const m = /^(\S+) (\d+)$/.exec(l);
+      if (m) files.set(m[1], +m[2]);
+    }
+  } catch (e) { return null; }
+}
+
 async function sendAll(items, quiet) {
   const bar = document.getElementById('bar'); bar.style.display = 'block';
   const fill = bar.firstElementChild;
   const sent = loadSent();
   const key = (it) => it.name + ':' + it.data.length;
+  if (!quiet) cardMap = null;
+  if (!cardMap) cardMap = await cardFiles();
+  const base = (it) => it.name.replace(/^mons\//, '');
+  const there = (it) => cardMap ? cardMap.get(base(it)) === it.data.length : sent.has(key(it));
   let done = 0, fail = 0, skipped = 0;
   for (const it of items) {
-    if (sent.has(key(it))) {
+    if (there(it)) {
       skipped++;
     } else {
       let ok = false;
       try {
-        ok = await sendOne(it.name, it.data);
+        for (let a = 0; a < 3 && !ok; a++) {               // a slow write on the card can time out once; try again
+          if (a) log('   retrying ' + it.name + ' (' + (a + 1) + '/3)');
+          ok = await sendOne(it.name, it.data);
+        }
       } catch (e) {
         log('The connection was lost: ' + e.message);
         log('Reload the page, connect again and press the same button. It carries on from here.');
-        return false;
+        return null;
       }
-      if (ok) { sent.add(key(it)); saveSent(sent); }
+      if (ok) { sent.add(key(it)); saveSent(sent); if (cardMap) cardMap.set(base(it), it.data.length); }
       else { log('   failed ' + it.name); fail++; }
     }
     done++;
@@ -675,34 +701,58 @@ async function loadFromCollab(btn) {
   if (btn.dataset.mega) for (const d of Object.keys(window.MEGA_FORMS)) list.push({ dex: +d, form: window.MEGA_FORMS[d] });
   else for (let d = +btn.dataset.lo; d <= +btn.dataset.hi; d++) list.push({ dex: d });
   log(`Building the ${region} sprites from SpriteCollab (${list.length} species). Keep this tab open...`);
-  const cache = loadThumbs(), noArt = [];
-  let n = 0;
+  const cache = loadThumbs(), noArt = [], netFail = [], expected = [];
+  let n = 0, sendFail = false;
+  // a download that fails is not "no sprite upstream": try again before giving up on the species
+  const pack = async (dex, k) => {
+    for (let a = 0; ; a++) {
+      try { return await SC.packSprite(dex, k); }
+      catch (err) {
+        if (!/could not download/.test(err.message) || a >= 2) throw err;
+        await new Promise((r) => setTimeout(r, 2000 * (a + 1)));
+      }
+    }
+  };
   for (let i = 0; i < list.length; i += BATCH) {
     const chunk = list.slice(i, i + BATCH), items = [];
     await SC.pool(chunk, 6, async (e) => {
       const kinds = e.form ? [{ form: e.form }] : [{}, { shiny: true }];
       for (const k of kinds) {
         try {
-          const r = await SC.packSprite(e.dex, k);
+          const r = await pack(e.dex, k);
           const nm = (e.form ? 'm' : (k.shiny ? 'ps' : 'p')) + String(e.dex).padStart(3, '0') + '.bin';
           items.push({ name: 'mons/' + nm, data: r.bytes });
+          expected.push(nm);
           if (!e.form && !k.shiny) cache[e.dex] = b64(SC.thumbBlob(r.idle));
         } catch (err) {
-          if (!k.shiny) noArt.push(e.dex);                 // a missing shiny is normal; a missing normal is not
+          if (!k.shiny) (/could not download/.test(err.message) ? netFail : noArt).push(e.dex);   // a missing shiny is normal; a missing normal is not
         }
       }
     });
     n += chunk.length;
     log(`${region}: ${n}/${list.length} downloaded, sending...`);
-    if (!(await sendAll(items, true))) { btn.disabled = false; return; }
+    const r = await sendAll(items, true);
+    if (r === null) { btn.disabled = false; return; }   // the connection is gone: nothing more can be sent
+    if (r === false) sendFail = true;                   // some files failed: keep going, the rest may be fine
   }
   if (!btn.dataset.mega) {
     try { localStorage.setItem(THUMB_KEY, JSON.stringify(cache)); } catch (e) {}
     const blobs = {}; for (const d of Object.keys(cache)) blobs[d] = unb64(cache[d]);
-    if (!(await sendAll([{ name: 'mons/thumbs.bin', data: SC.buildThumbs(blobs, dexCount()) }], true))) { btn.disabled = false; return; }
+    const rt = await sendAll([{ name: 'mons/thumbs.bin', data: SC.buildThumbs(blobs, dexCount()) }], true);
+    if (rt === null) { btn.disabled = false; return; }
+    if (rt === false) sendFail = true;
   }
   if (noArt.length) log(`${noArt.length} species have no sprite upstream yet (the game shows their number): ${noArt.slice(0, 12).join(' ')}${noArt.length > 12 ? '...' : ''}`);
-  log(`${region} done. Restart the board (PWR button). You can load another region, or stop here.`);
+  // check the card itself rather than trusting the log: this is what the game's NEEDS PACK looks at
+  const onCard = await cardFiles();
+  const missing = onCard ? expected.filter((nm) => !onCard.has(nm)) : [];
+  if (netFail.length || sendFail || missing.length) {
+    if (netFail.length) log(`${netFail.length} species could not be downloaded (connection): ${netFail.slice(0, 12).join(' ')}${netFail.length > 12 ? '...' : ''}`);
+    if (missing.length) log(`${missing.length} files are still missing on the card: ${missing.slice(0, 8).join(' ')}${missing.length > 8 ? '...' : ''}`);
+    log(`${region} is NOT complete, so the game may still say NEEDS PACK. Press the same button again: it sends only what is missing.`);
+  } else {
+    log(`${region} done and checked on the card. Restart the board (PWR button). You can load another region, or stop here.`);
+  }
   btn.disabled = false;
 }
 
