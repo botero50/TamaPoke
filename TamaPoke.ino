@@ -67,7 +67,7 @@
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
 extern PaintedScene gPainted;   // the painted picture on screen (drawPainted)
 
-#define FW_VERSION "3.14-funpack.95"
+#define FW_VERSION "3.14-funpack.96"
 #define PET_CRY_GAP_MS 6000  // minimum time between cries from petting
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(
@@ -997,6 +997,8 @@ bool swallowGesture = false; // el toque que despierta no acciona nada
 bool sliderDrag = false;     // this touch began on the volume slider
 uint32_t holdStart = 0;     // pulsacion larga sobre el bicho
 uint32_t confirmUntil = 0;  // dialogo "soltar?" activo hasta este millis
+#define EVO_ASK_RETRY_MS 1800000UL   // 30 min until it asks again after "keep"
+uint32_t evoAskAt = 0;       // the earliest moment the evolve question may come up again
 uint8_t choiceKind = 0;     // dialogo de decision: 0 ninguno, 1 evolucion, 2 despedida
 uint32_t choiceUntil = 0;   // se cierra solo a este millis
 int16_t tX0, tY0, tXl, tYl; // gesto en curso (inicio y ultima posicion)
@@ -1313,10 +1315,16 @@ void loop() {
   // No evolve button: a Pokemon simply grows up when its time comes, on the main
   // screen with the screen on, so the player sees the change. canEvolveNow is
   // false while asleep, so it happens on waking.
+  // With "Ask me" (Settings > Mode) it asks instead, and asks again after EVO_ASK_RETRY_MS if the answer was keep
+  // or nobody answered, so a stray tap on "keep" cannot hold a creature back for good.
   if (pet.canEvolveNow() && !screenOff && !choiceKind && !confirmUntil && !gameOpen &&
       uiCurrentScreen() == SCR_MAIN && !pet.evolving()) {
-    int16_t old = pet.speciesId; pet.evolve(); evoPmd.load(old, pet.shiny);
-    audioCry(pet.speciesId);
+    if (pet.evoAsk) {
+      if (timeUp(now, evoAskAt)) { choiceKind = 4; choiceUntil = now + 20000; evoAskAt = now + EVO_ASK_RETRY_MS; sfxPlay(SFX_HEART); }
+    } else {
+      int16_t old = pet.speciesId; pet.evolve(); evoPmd.load(old, pet.shiny);
+      audioCry(pet.speciesId);
+    }
   }
   // gloomy warning when the creature is about to run away from neglect
   static bool wasRunReady = false;
@@ -2969,6 +2977,11 @@ void onTap(int16_t x, int16_t y) {
     if (choiceKind == 3) {          // retirement on request
       if (b1) pet.startRetire();
       // b2 is simply "no": nothing to decline, the row is always there
+    } else if (choiceKind == 4) {          // evolve or keep: keep just waits for the retry time
+      if (b1 && pet.canEvolveNow()) {
+        int16_t old = pet.speciesId; pet.evolve(); evoPmd.load(old, pet.shiny);
+        audioCry(pet.speciesId);
+      }
     } else if (choiceKind == 2) {          // farewell
       if (b1) pet.startFarewell();
       else if (b2) pet.declineFarewell();
@@ -9977,6 +9990,9 @@ void drawChoiceDialog() {
     // banked at all, which is the half a player would not otherwise discover
     // until the party screen came up empty.
     if (!pet.retireIsFree()) { sub1 = T(S_RETIRE_COST); sub2 = T(S_RETIRE_GONE); }
+  } else if (choiceKind == 4) {   // evolve or keep
+    q = T(S_EVO_Q); o1 = T(S_EVO_TAP); o2 = T(S_EVO_KEEP);
+    c1 = UI_BAR_OK; t1 = UI_WHITE; c2 = UI_TRACK_TEXT; t2 = UI_WHITE;
   } else {                // farewell
     q = T(S_FAR_Q); o1 = T(S_FAR_GO); o2 = T(S_FAR_STAY);
     c1 = UI_BAR_WARN; t1 = UI_INK; c2 = UI_BAR_OK; t2 = UI_WHITE;
@@ -14673,6 +14689,8 @@ static_assert(RGN_ROW_Y((REGION_ALL + 1) / 2) + 14 <= 320, "the region switches 
 
 #define MODE_ROW_Y 108
 #define MODE_ROW_H 60
+#define EVO_ROW_Y 278
+#define EVO_ROW_H 34
 // 0 = Classic (a Pokemon never changes by itself), 1..3 = One a day with that many days each
 static uint8_t modeChoice() { return pet.daily() ? pet.dailyCycle : 0; }
 static const char *modeChoiceName(char *b, size_t n, uint8_t c) {
@@ -14701,9 +14719,20 @@ void renderModePage() {
     if (c == 1) uiText(UIF_TINY, CX, 268, "8:00  -  14:00  -  20:00", UI_TRACK_TEXT, 1);
     else uiTextFit(UIF_TINY, CX, 268, T(c == 2 ? S_MODE_EVOS_TWO : S_MODE_EVOS_LONG), UI_TRACK_TEXT, 1, 320);
   }
+  gfx->fillRoundRect(PAR_ROW_X, EVO_ROW_Y, PAR_ROW_W, EVO_ROW_H, 14, UI_WHITE);   // evolution: by itself or asking first
+  gfx->drawRoundRect(PAR_ROW_X, EVO_ROW_Y, PAR_ROW_W, EVO_ROW_H, 14, UI_INK);
+  uiTextFit(UIF_SMALL, PAR_ROW_X + 16, EVO_ROW_Y + 24, T(S_EVO_MODE), UI_INK, 0, 140);
+  uiText(UIF_MID, PAR_ROW_X + PAR_ROW_W - 16, EVO_ROW_Y + 26, T(pet.evoAsk ? S_EVO_ASKME : S_EVO_AUTO), pet.evoAsk ? UI_BAR_OK : UI_TRACK_TEXT, 2);
 }
 
 void modePageTap(int16_t x, int16_t y) {
+  if (x >= PAR_ROW_X && x <= PAR_ROW_X + PAR_ROW_W && y >= EVO_ROW_Y && y <= EVO_ROW_Y + EVO_ROW_H) {
+    pet.evoAsk = pet.evoAsk ? 0 : 1;
+    pet.saveNow();
+    evoAskAt = 0;                       // switching it on asks at once if something is ready
+    sfxPlay(SFX_TAP);
+    return;
+  }
   if (x < PAR_ROW_X || x > PAR_ROW_X + PAR_ROW_W || y < MODE_ROW_Y || y > MODE_ROW_Y + MODE_ROW_H) return;
   const uint8_t next = (uint8_t)((modeChoice() + 1) % (DAILY_CYCLE_MAX + 1));
   if (next == 0) pet.setGameMode(0);

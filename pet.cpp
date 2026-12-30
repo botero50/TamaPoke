@@ -56,11 +56,12 @@ void Pet::begin() {
   memset(dexReg, 0, sizeof(dexReg));
   memset(dexShinyReg, 0, sizeof(dexShinyReg));
   for (int i = 0; i < REGION_COUNT; i++) eggByRegion[i] = 0;
-  gameMode = 0; dailyCycle = 1; dailyDay = 0; dailyEvos = 0; lvlBonus = 0; endedToBox = false;
+  gameMode = 0; dailyCycle = DAILY_CYCLE_DEFAULT; dailyDay = 0; dailyEvos = 0; lvlBonus = 0; endedToBox = false;
   if (!prefs.getBool("init", false)) {
     prefs.putBool("init", true);
     gameMode = GAME_MODE_DEFAULT;        // a new game starts in One a day, every day;
     prefs.putUChar("gmod", gameMode);    // a save that already chose keeps its choice
+    prefs.putUChar("dlen", dailyCycle);
     newEgg();
   } else {
     load();
@@ -3809,6 +3810,7 @@ void Pet::save() {
   prefs.putUInt("mgu", megaUntil);
   prefs.putBytes("mgx", megaSeen, sizeof(megaSeen));
   prefs.putUChar("cpc", carePace);
+  prefs.putUChar("evq", evoAsk);
   prefs.putUChar("pgam", parentGames);
   prefs.putUChar("gmtd", gamesToday);
   prefs.putUChar("advR", advRoute);
@@ -4118,6 +4120,7 @@ void Pet::load() {
   dozeStart = prefs.getUChar("dzs", 21);
   if (dozeStart != 0 && (dozeStart < 21 || dozeStart > 23)) dozeStart = 21;
   carePace = prefs.getUChar("cpc", CARE_PACE_DEFAULT);
+  evoAsk = prefs.getUChar("evq", 0) ? 1 : 0;
   if (carePace > 2) carePace = CARE_PACE_DEFAULT;
   parentGames = prefs.getUChar("pgam", 0);
   gamesToday = prefs.getUChar("gmtd", 0);

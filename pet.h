@@ -865,6 +865,7 @@ public:
   uint8_t quizHi = 0;
   uint8_t quizDone(uint8_t correct);    // coins paid
   uint8_t parentBed = 0;        // 0 off, else the hour games stop (until 6:00)
+  uint8_t evoAsk = 0;         // 0 it evolves by itself when its time comes, 1 it asks first (Settings > Mode); saved under "evq"
   uint8_t carePace = CARE_PACE_DEFAULT;   // 0 normal, 1 relaxed (needs every 2nd minute), 2 slow (every 4th)
   // Self-care while plugged in and untouched for 10 minutes (the sketch reports it each loop):
   // once a minute, silently, one need under AUTO_CARE_FROM goes back up to AUTO_CARE_LEVEL, in
@@ -1154,7 +1155,7 @@ public:
   // "One a day" (daily.h). dailyStep() is called by the screen when nothing is in the way: it keeps the
   // day's level up, and at 8:00 sends the companion to the box and hatches the next one (true then).
   uint8_t gameMode = 0;        // 0 classic, 1 one a day
-  uint8_t dailyCycle = 1;      // a new Pokemon every 1, 2 or 3 days
+  uint8_t dailyCycle = DAILY_CYCLE_DEFAULT;      // a new Pokemon every 1, 2 or 3 days
   uint32_t dailyDay = 0;       // the first day of the companion's cycle, 0 = not set
   uint8_t dailyEvos = 0;       // evolutions done today
   uint16_t lvlBonus = 0;       // levels on top of its age, from one-a-day mode
