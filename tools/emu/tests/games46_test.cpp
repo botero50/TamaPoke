@@ -1033,7 +1033,7 @@ static void mineSceneTests() {
   for (int k = 0; k < need - 1; k++) click(233, 250);
   ck(pet.mineDigsLeft() == before && pet.energy == 80 && mineHits == need - 1, "taps crack the rock but the dig is not spent yet");
   click(233, 250);
-  ck(pet.mineDigsLeft() == before - 1 && pet.energy <= 70 && mineHits == 0, "the last tap breaks it: one dig, ten energy");
+  ck(pet.mineDigsLeft() == before - 1 && pet.energy == 75 && mineHits == 0, "the last tap breaks it: one dig, five energy");
   pumpMs(900);
   click(233, 400 + 0);   // BACK
   ck(placeScene == 0, "BACK leaves the mine");

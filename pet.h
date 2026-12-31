@@ -70,6 +70,17 @@ inline void sweepTimer(uint32_t &t, uint32_t now) { if (t && (int32_t)(t - now) 
 #define REST_END 8
 #define REST_FOOD_FLOOR 60
 #define REST_FOOD_EVERY 10      // minutes per point of food while resting
+// Asleep by day the bars do move, but always slower than awake at any care pace.
+#define NAP_FOOD_EVERY 10       // minutes per point of food
+#define NAP_JOY_EVERY 15
+#define NAP_HYG_EVERY 15
+// What a game tires it: at most PLAY_TIRE_MAX, however good the round (a good one used to take 25 or more, so
+// playing well emptied the bar in four games).
+#define PLAY_TIRE_MAX 6
+static inline uint8_t playTire(uint16_t effort) {
+  const uint16_t t = 2 + effort / 5;
+  return t > PLAY_TIRE_MAX ? PLAY_TIRE_MAX : (uint8_t)t;
+}
 enum : uint8_t { SLEEP_NONE = 0, SLEEP_AUTO, SLEEP_PLAYER };
 #define DEF_TRAIN_TICKS 60                 // minutes of wellbeing per +1 DEF
 
@@ -211,7 +222,7 @@ enum FoodId : uint8_t {
 
 // Places (the map): the park, the store, the Pokemon Center and the garden.
 #define PARK_FINDS_PER_DAY 3     // coins found in the park, at most this often a day
-#define PARK_WALK_ENERGY 5
+#define PARK_WALK_ENERGY 3
 #define CENTER_PRICE 20          // a second visit the same day
 #define SEED_PRICE 5
 #define GARDEN_GROW_SECS (8UL * 3600)   // a seed is ready to harvest after 8 h
@@ -557,6 +568,7 @@ public:
   uint16_t strHi = 0;      // bag hit record
 
   void begin();                 // loads state from NVS (or creates the first egg)
+  void napNeeds();             // one minute asleep by day, live or switched off
   void update(uint32_t nowMs);  // call on every loop()
 
   // Acciones (botones tactiles)
@@ -875,6 +887,7 @@ public:
   void setPlugged(bool idle10) { pluggedIdle = idle10; }
   uint8_t careEvery() const { return carePace == 1 ? 2 : carePace == 2 ? 4 : 1; }
   bool careDue() const { return ageMinutes % careEvery() == 0; }
+  bool tireDue() const { return ageMinutes % (careEvery() * 2u) == 0; }   // just being awake tires it half as fast
   // The Tournament (the Stadium, see tourney.h): the best mark per event (hundredths; tenths of a
   // second in the long races), the medals, and the day of the last daily gold bonus.
   uint16_t tourBest[TOUR_EVENTS] = { 0 };
